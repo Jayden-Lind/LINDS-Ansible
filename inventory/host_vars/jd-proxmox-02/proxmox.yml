@@ -13,6 +13,15 @@ proxmox_zfs_datasets:
   - name: NAS-SSD
     properties:
       org.debian:periodic-trim: enable
+  # Pool root of the guest disks, the zfs-iscsi zvols and the NFS share.
+  # ZFS completes a sync write at once and writes the data with the next
+  # transaction group, at most 5 s later. The 870 EVO in this pool has no
+  # power-loss protection, so sync=standard costs about 3 ms for each write.
+  # If the host stops unexpectedly, the guests lose the writes of the last
+  # 5 s. The pool stays consistent. The datasets below inherit this value.
+  - name: VM
+    properties:
+      sync: disabled
   - name: VM/truenas-nas
     properties:
       mountpoint: /mnt/NAS
@@ -26,6 +35,14 @@ proxmox_zfs_datasets:
   - name: VM/truenas-nas/s3
     properties:
       recordsize: "1048576"   # 1 MiB; the zfs module compares the number
+      # Keep sync writes here. The buckets hold the Terraform state and
+      # the Postgres WAL archive, and a lost write can break them.
+      sync: standard
+  # Pool root. Its only dataset is HDD-20T/data, the media share, and
+  # nothing on it waits for sync writes.
+  - name: HDD-20T
+    properties:
+      sync: disabled
   - name: HDD-20T/data
     properties:
       mountpoint: /mnt/HDD
