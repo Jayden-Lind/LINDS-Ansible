@@ -32,3 +32,31 @@
   notify:
     - Reload udev rules
     - Re-run udev rules on the disks
+
+# No cache flushes for the drives in proxmox_drive_no_flush
+# (/etc/udev/rules.d/62-drive-no-flush.rules).
+#
+# The VM pool is raidz1 of one Samsung 870 EVO 2TB without power-loss
+# protection and two VK0600s that flush in 0.17 ms. With flushes, each ZFS
+# sync write waits about 2.7 ms for the 870 EVO. Without flushes to the 870
+# EVO only, a sync write takes about 0.34 ms.
+#
+# ZFS acknowledges a sync write when it is on all three drives and flushed on
+# the two VK0600s. If the host stops, the drives keep power and the 870 EVO
+# writes its cache. If power fails, the 870 EVO can lose its cache. ZFS finds
+# those blocks by checksum and rebuilds them from the other two members, as
+# for one bad drive. Until a read or a scrub repairs them, those blocks have
+# no spare copy.
+#
+# Rule 62 runs after rule 61 in each event. Rule 61 sees "write through" on
+# these drives and sets the drive cache to "write back", which keeps it on.
+- name: Install drive no-flush udev rule
+  ansible.builtin.template:
+    src: 62-drive-no-flush.rules.j2
+    dest: /etc/udev/rules.d/62-drive-no-flush.rules
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload udev rules
+    - Re-run udev rules on the disks

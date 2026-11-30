@@ -14,6 +14,10 @@ proxmox_iscsi_kmods:
 # ZFS dataset properties to enforce (override in inventory)
 proxmox_zfs_datasets: []
 
+# SATA drives (udev ID_SERIAL) that get no cache flushes from the kernel
+# (/etc/udev/rules.d/62-drive-no-flush.rules). See tasks/drive-cache.yml.
+proxmox_drive_no_flush: []
+
 # ZFS module parameters written to /etc/modprobe.d/zfs.conf. Runtime-writable
 # ones are also pushed to /sys/module/zfs/parameters so a run does not leave the
 # file and the running host disagreeing.
