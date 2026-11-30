@@ -13,6 +13,12 @@ proxmox_zfs_datasets:
   - name: NAS-SSD
     properties:
       org.debian:periodic-trim: enable
+  # Pool root of the guest disks, the zfs-iscsi zvols and the NFS share.
+  # Sync writes stay on. They take about 0.34 ms because the kernel sends no
+  # cache flushes to the 870 EVO in this pool (proxmox_drive_no_flush).
+  - name: VM
+    properties:
+      sync: standard
   - name: VM/truenas-nas
     properties:
       mountpoint: /mnt/NAS
@@ -26,6 +32,14 @@ proxmox_zfs_datasets:
   - name: VM/truenas-nas/s3
     properties:
       recordsize: "1048576"   # 1 MiB; the zfs module compares the number
+      # Keep sync writes here, also if the pool root changes. The buckets
+      # hold the Terraform state and the Postgres WAL archive.
+      sync: standard
+  # Pool root. Its only dataset is HDD-20T/data, the media share, and
+  # nothing on it waits for sync writes.
+  - name: HDD-20T
+    properties:
+      sync: disabled
   - name: HDD-20T/data
     properties:
       mountpoint: /mnt/HDD
@@ -40,6 +54,12 @@ proxmox_zfs_datasets:
       # primarycache=metadata.
       direct: standard
       primarycache: all
+
+# The Samsung 870 EVO 2TB in the VM pool raidz1 has no power-loss
+# protection. The kernel sends it no cache flushes, so a sync write waits
+# for the two VK0600s only. See roles/proxmox/tasks/drive-cache.yml.
+proxmox_drive_no_flush:
+  - Samsung_SSD_870_EVO_2TB_S5Y3NF0RA03724J
 
 proxmox_sanoid_policies:
   - dataset: VM/truenas-nas

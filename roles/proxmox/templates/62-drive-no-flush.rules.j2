@@ -1,0 +1,12 @@
+{#- Renders /etc/udev/rules.d/62-drive-no-flush.rules from proxmox_drive_no_flush. -#}
+{{ ansible_managed | comment }}
+# The kernel sends no cache flushes to the drives below. queue/write_cache
+# changes only the kernel view. The drive keeps its write cache on, because
+# rule 61 runs first and sets the drive cache to "write back".
+#
+# Use this only for a drive in a redundant ZFS vdev whose other members have
+# power-loss protection. If power fails, ZFS rebuilds the lost writes of the
+# drive from the other members.
+{% for serial in proxmox_drive_no_flush %}
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_SERIAL}=="{{ serial }}", ATTR{queue/write_cache}="write through"
+{% endfor %}
