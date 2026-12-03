@@ -1304,6 +1304,62 @@ Where this site's configuration is not JD's, or not what VyOS did, and why:
   and JD only ever agreed to IPv4.
 
 
+## Remote access: the post-quantum key and the VPN profile
+
+The connection `LINDS_MOBILE` at JD has a post-quantum preshared key (PPK,
+RFC 8784). A device that has the key mixes it into the keys of the session.
+A recording of that session cannot be decrypted later with a quantum
+computer. strongSwan 6.0.1 has no ML-KEM key exchange, and the PPK does not
+need one.
+
+| Item | Where |
+|---|---|
+| The key, 32 random bytes in base64 | `ipsec_mobile_ppk` in `inventory/group_vars/router/secrets.yml` |
+| The identity of the key | `router_ipsec_mobile_ppk_id`, and `ppk_id` in `files/jd/etc/swanctl/swanctl.conf` |
+| The key on the router | `/etc/swanctl/conf.d/secrets.conf`, section `ppk-mobile` |
+| The key on a device | The VPN profile, `templates/vpn.mobileconfig.j2` |
+
+All devices use the same key: the router accepts only the `ppk_id` of the
+connection. Each person still logs in with their own account.
+
+### Make the VPN profile
+
+The profile is for iOS 18, macOS 15, or later. It has the CA certificate,
+the server name, the proposal (AES-256-GCM, SHA-384, group 20) and the key.
+It has no account name and no password.
+
+1. Run `ansible-playbook playbooks/vpn-profile.yml`.
+2. Send `~/linds-vpn.mobileconfig` to the device (AirDrop, or a file share).
+
+**CAUTION:** The file holds the key. Do not put it in a repository, and do
+not send it by e-mail.
+
+3. On the device, open the file and install the profile in Settings.
+4. Type the account name and the password when the device asks.
+5. Connect, and run `sudo swanctl --list-sas --ike LINDS_MOBILE` on the
+   router. The proposal of the session must end with `/PPK`.
+
+### When every device has the profile
+
+`ppk_required = no` lets a device with an older profile connect without the
+key, and the second proposal is for those devices.
+
+1. Make sure that every session in `swanctl --list-sas --ike LINDS_MOBILE`
+   has `/PPK`. Do this for some days.
+2. In `files/jd/etc/swanctl/swanctl.conf`, set `ppk_required = yes` and
+   remove the proposal `aes256gcm128-sha256-modp2048`.
+3. Run `ansible-playbook playbooks/router.yml --limit jd-router-01 --tags ipsec`.
+
+### Change the key
+
+1. Make a key: `openssl rand -base64 32 | tr -d '\n' | ansible-vault encrypt_string --stdin-name ipsec_mobile_ppk`.
+2. Replace `ipsec_mobile_ppk` in `inventory/group_vars/router/secrets.yml`.
+3. Run `ansible-playbook playbooks/router.yml --limit jd-router-01 --tags ipsec`.
+
+**CAUTION:** From this step, a device with the old key cannot connect.
+
+4. Make the profile again and install it on every device.
+
 ## IPsec certificate rotation
 
 Three credentials live under `/etc/swanctl/`, all issued by the AD CS CA

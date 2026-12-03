@@ -55,6 +55,7 @@ It stops for that playbook until the change is merged.
 | [jump](playbooks/jump.md) | `jd-jump-01` | The hardening and the trim of `common` |
 | [windows](playbooks/windows.md) | The Windows servers and the domain. Run it at any time. | The `windows_*` roles |
 | [certificates](playbooks/certificates.md) | The devices that get a TLS certificate from the cluster CA | `cluster_cert` |
+| [vpn-profile](playbooks/vpn-profile.md) | This computer only: it writes one file | The VPN profile of `router` |
 
 The steps for one Windows server are in `playbooks/windows/`:
 

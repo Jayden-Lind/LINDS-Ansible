@@ -1,0 +1,28 @@
+---
+# The VPN profile for Apple devices (iOS 18, macOS 15, or later), for the
+# site with remote access. playbooks/vpn-profile.yml runs these tasks. They
+# write one file on the control node and change nothing on the router.
+
+- name: The site has remote access
+  ansible.builtin.assert:
+    that: router_road_warrior | bool
+    fail_msg: This router has no remote access (router_road_warrior).
+
+- name: The connection has the same key identity as the profile
+  ansible.builtin.assert:
+    that: >-
+      lookup('ansible.builtin.file', router_site ~ '/etc/swanctl/swanctl.conf')
+      is search('ppk_id = ' ~ router_ipsec_mobile_ppk_id ~ '\n')
+    fail_msg: >-
+      The ppk_id of LINDS_MOBILE in swanctl.conf is not
+      router_ipsec_mobile_ppk_id.
+
+# The file holds the preshared key: only the owner can read it.
+- name: VPN profile
+  ansible.builtin.template:
+    src: vpn.mobileconfig.j2
+    dest: "{{ vpn_profile_dest }}"
+    mode: '0600'
+  delegate_to: localhost
+  become: false
+  no_log: true
