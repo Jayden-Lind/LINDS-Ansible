@@ -1425,6 +1425,49 @@ re-issue the two server certs under the new CA, then drop the old one.
 Renewing the AD CS CA with the *same* key pair avoids all of that: existing
 certs stay valid and only the CA file needs replacing.
 
+## Site-to-site: the post-quantum key
+
+The connection `LINDS` has a post-quantum preshared key (PPK, RFC 8784) at
+the two ends. The routers mix the key into the keys of the tunnel. A
+recording of the tunnel cannot be decrypted later with a quantum computer.
+strongSwan 6.0.1 has no ML-KEM key exchange, and the PPK does not need one.
+
+| Item | Where |
+|---|---|
+| The key, 32 random bytes in base64 | `ipsec_site_ppk` in `inventory/group_vars/router/secrets.yml` |
+| The identity of the key | `router_ipsec_site_ppk_id`, and `ppk_id` in each site's `swanctl.conf` |
+| The key on a router | `/etc/swanctl/conf.d/site-secrets.conf` |
+
+`sudo swanctl --list-sas --ike LINDS` shows `/PPK` at the end of the
+proposal when the tunnel uses the key.
+
+**NOTE:** A change to the connection `LINDS` makes the router dial again
+when it loads the file. The tunnel stops for about one second, and the BGP
+session to the other site starts again.
+
+### Require the key
+
+With `ppk_required = no`, an end that has the key accepts an end that does
+not have it.
+
+1. Make sure that `swanctl --list-sas --ike LINDS` shows `/PPK` on the two
+   routers.
+2. Set `ppk_required = yes` in `files/jd/etc/swanctl/swanctl.conf` and in
+   `files/linds/etc/swanctl/swanctl.conf`.
+3. Run `ansible-playbook playbooks/router.yml --limit jd-router-01 --tags ipsec`.
+4. Run `ansible-playbook playbooks/router.yml --limit linds-router-01 --tags ipsec`.
+
+### Change the key
+
+**WARNING:** If the two routers have different keys, the tunnel does not
+come up, and Ansible cannot reach `linds-router-01` through the tunnel. Set
+`ppk_required = no` at the two ends and remove `ppk_id` from the two files
+first. Then change the key, and put `ppk_id` back.
+
+1. Make a key: `openssl rand -base64 32 | tr -d '\n' | ansible-vault encrypt_string --stdin-name ipsec_site_ppk`.
+2. Replace `ipsec_site_ppk` in `inventory/group_vars/router/secrets.yml`.
+3. Run the playbook for one router, then for the other router.
+
 ## Troubleshooting
 
 Start with `router`: one screen with the WAN, the tunnels, BGP, DHCP, DNS,
