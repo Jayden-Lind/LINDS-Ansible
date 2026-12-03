@@ -34,8 +34,20 @@ if ("$($gpo.GpoStatus)" -ne 'UserSettingsDisabled') {
 }
 
 # A value is the same when the type and the data are the same. A DWord comes
-# back as UInt32, so compare the text.
-function Same($have, $want) { $have -and "$($have.Type)" -eq $want.type -and "$($have.Value)" -eq "$($want.value)" }
+# back as UInt32, so compare the text. A MultiString is a list: compare the
+# items in their order, without the empty item that can end the list.
+function Same($have, $want) {
+    if (-not $have -or "$($have.Type)" -ne $want.type) { return $false }
+    if ($want.type -eq 'MultiString') {
+        $a = @($have.Value) | ForEach-Object { "$_".Trim([char]0) } | Where-Object { $_ }
+        $b = @($want.value) | ForEach-Object { "$_" } | Where-Object { $_ }
+        return (@($a) -join "`n") -eq (@($b) -join "`n")
+    }
+    "$($have.Value)" -eq "$($want.value)"
+}
+# The data in the type that the GroupPolicy cmdlets take. A list from JSON is
+# an array of objects, and a MultiString must be an array of strings.
+function Data($want) { if ($want.type -eq 'MultiString') { , [string[]]@($want.value) } else { $want.value } }
 
 # Registry policy values (Administrative Templates, Registry.pol).
 $policy = @($d.policy | Where-Object { $_ })
@@ -45,7 +57,7 @@ foreach ($v in $policy) {
         if ($have) { Note "remove policy $($v.key)\$($v.name)"; if (-not $check) { Remove-GPRegistryValue -Guid $gpo.Id -Key $v.key -ValueName $v.name | Out-Null } }
     } elseif (-not (Same $have $v)) {
         Note "set policy $($v.key)\$($v.name) = $($v.value)"
-        if (-not $check) { Set-GPRegistryValue -Guid $gpo.Id -Key $v.key -ValueName $v.name -Type $v.type -Value $v.value | Out-Null }
+        if (-not $check) { Set-GPRegistryValue -Guid $gpo.Id -Key $v.key -ValueName $v.name -Type $v.type -Value (Data $v) | Out-Null }
     }
 }
 foreach ($key in @($policy | Where-Object { $_.state -ne 'absent' } | ForEach-Object { $_.key } | Sort-Object -Unique)) {
@@ -69,7 +81,7 @@ foreach ($v in $prefs) {
         Note "set preference $($v.key)\$($v.name) = $($v.value)"
         if (-not $check) {
             if ($have) { Remove-GPPrefRegistryValue -Guid $gpo.Id -Context Computer -Key $v.key -ValueName $v.name | Out-Null }
-            Set-GPPrefRegistryValue -Guid $gpo.Id -Context Computer -Action Update -Key $v.key -ValueName $v.name -Type $v.type -Value $v.value | Out-Null
+            Set-GPPrefRegistryValue -Guid $gpo.Id -Context Computer -Action Update -Key $v.key -ValueName $v.name -Type $v.type -Value (Data $v) | Out-Null
         }
     }
 }
