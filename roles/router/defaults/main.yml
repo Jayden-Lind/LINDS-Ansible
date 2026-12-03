@@ -60,6 +60,15 @@ router_sandboxed_units: >-
      + (['suricata'] if router_suricata | bool else [])
      + (['avahi-daemon'] if router_mdns | bool else []) }}
 
+# The identity of the post-quantum preshared key of the road warriors. It is
+# the ppk_id of LINDS_MOBILE in the site's swanctl.conf, and the VPN profile
+# sends it (tasks/vpn_profile.yml checks that the two agree).
+router_ipsec_mobile_ppk_id: linds-mobile
+# The VPN profile for Apple devices (playbooks/vpn-profile.yml): its name on
+# the device and the name of the server. The server certificate must have
+# the server name.
+router_vpn_profile_name: LINDS VPN (PQ)
+router_vpn_profile_server: jd-pfsense.linds.com.au
 # Connections `swanctl --list-conns` must show (tasks/validate.yml).
 router_ipsec_connections: [LINDS]
 # Routing tables the validator prints besides main (information only).

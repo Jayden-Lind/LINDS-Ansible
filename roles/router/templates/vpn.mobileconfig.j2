@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+{# The VPN profile for Apple devices (tasks/vpn_profile.yml). The keys are in
+   Apple's device-management reference, payload com.apple.vpn.managed. The
+   three UUIDs do not change: a device that installs a newer copy replaces
+   the older copy. The profile has no account name and no password: the
+   device asks for them when a person installs the profile. #}
+<plist version="1.0">
+<dict>
+    <key>PayloadDisplayName</key>
+    <string>{{ router_vpn_profile_name }}</string>
+    <key>PayloadDescription</key>
+    <string>IKEv2 VPN to {{ router_vpn_profile_server }} with a post-quantum preshared key.</string>
+    <key>PayloadIdentifier</key>
+    <string>au.com.linds.vpn</string>
+    <key>PayloadOrganization</key>
+    <string>LINDS</string>
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadUUID</key>
+    <string>6409B2E3-F29B-4DB4-92B9-123DB764DC25</string>
+    <key>PayloadVersion</key>
+    <integer>1</integer>
+    <key>PayloadContent</key>
+    <array>
+        <dict>
+            <key>PayloadDisplayName</key>
+            <string>linds-CA</string>
+            <key>PayloadIdentifier</key>
+            <string>au.com.linds.vpn.ca</string>
+            <key>PayloadType</key>
+            <string>com.apple.security.root</string>
+            <key>PayloadUUID</key>
+            <string>2D7884D3-6EA1-46C4-88FB-2EACBE05C1F1</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+            <key>PayloadContent</key>
+            <data>{{ lookup('ansible.builtin.file', 'linds-ca.cer') | regex_replace('\\s', '') }}</data>
+        </dict>
+        <dict>
+            <key>PayloadDisplayName</key>
+            <string>{{ router_vpn_profile_name }}</string>
+            <key>PayloadIdentifier</key>
+            <string>au.com.linds.vpn.ikev2</string>
+            <key>PayloadType</key>
+            <string>com.apple.vpn.managed</string>
+            <key>PayloadUUID</key>
+            <string>FC24EF2B-C7C2-4493-BC06-54DA3B9E8FD6</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+            <key>UserDefinedName</key>
+            <string>{{ router_vpn_profile_name }}</string>
+            <key>VPNType</key>
+            <string>IKEv2</string>
+            <key>IKEv2</key>
+            <dict>
+                <key>RemoteAddress</key>
+                <string>{{ router_vpn_profile_server }}</string>
+                <key>RemoteIdentifier</key>
+                <string>{{ router_vpn_profile_server }}</string>
+                <key>LocalIdentifier</key>
+                <string>linds-mobile</string>
+                <key>AuthenticationMethod</key>
+                <string>None</string>
+                <key>ExtendedAuthEnabled</key>
+                <integer>1</integer>
+                <key>IKESecurityAssociationParameters</key>
+                <dict>
+                    <key>EncryptionAlgorithm</key>
+                    <string>AES-256-GCM</string>
+                    <key>IntegrityAlgorithm</key>
+                    <string>SHA2-384</string>
+                    <key>DiffieHellmanGroup</key>
+                    <integer>20</integer>
+                </dict>
+                <key>ChildSecurityAssociationParameters</key>
+                <dict>
+                    <key>EncryptionAlgorithm</key>
+                    <string>AES-256-GCM</string>
+                    <key>IntegrityAlgorithm</key>
+                    <string>SHA2-384</string>
+                    <key>DiffieHellmanGroup</key>
+                    <integer>20</integer>
+                </dict>
+                <key>PPK</key>
+                <data>{{ ipsec_mobile_ppk }}</data>
+                <key>PPKIdentifier</key>
+                <string>{{ router_ipsec_mobile_ppk_id }}</string>
+                <key>PPKMandatory</key>
+                <integer>1</integer>
+            </dict>
+        </dict>
+    </array>
+</dict>
+</plist>

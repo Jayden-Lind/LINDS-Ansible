@@ -1,0 +1,18 @@
+---
+# The VPN profile for Apple devices. The play writes one file on this
+# computer. It does not connect to the router.
+#
+#   ansible-playbook playbooks/vpn-profile.yml
+#
+# Read playbooks/vpn-profile.md before you use it.
+
+- name: Make the VPN profile for Apple devices
+  hosts: jd-router-01
+  gather_facts: false
+  vars:
+    vpn_profile_dest: "{{ lookup('ansible.builtin.env', 'HOME') }}/linds-vpn.mobileconfig"
+  tasks:
+    - name: Make the profile from the role router
+      ansible.builtin.include_role:
+        name: router
+        tasks_from: vpn_profile.yml
