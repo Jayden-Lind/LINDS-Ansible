@@ -78,6 +78,14 @@
     mode: '0600'
   notify: reload swanctl
 
+- name: Preshared key of the site-to-site tunnel (from the vault)
+  ansible.builtin.template:
+    src: swanctl-site-secrets.conf.j2
+    dest: /etc/swanctl/conf.d/site-secrets.conf
+    mode: '0600'
+  no_log: true
+  notify: reload swanctl
+
 - name: EAP users (from the vault)
   ansible.builtin.template:
     src: swanctl-secrets.conf.j2
