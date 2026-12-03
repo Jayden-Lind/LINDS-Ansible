@@ -14,7 +14,7 @@ windows_gpo_definitions:
     comment: >-
       Firewall, Defender, event logs, Remote Desktop, Kerberos encryption
       types, SMB1, Print Spooler, unused services, LLMNR and mDNS, reports to
-      Microsoft, CPU mitigations and IPv6 of the servers. Made by LINDS-Ansible, role
+      Microsoft, CPU mitigations, IPv6 and the TLS settings of the servers. Made by LINDS-Ansible, role
       windows_gpo. Do not edit it in GPMC.
     # The computer names of the servers in the inventory group windows_managed.
     apply_to: "{{ groups['windows_managed'] | map('split', '.') | map('first') | map('upper') | list }}"
@@ -93,6 +93,21 @@ windows_gpo_definitions:
       # everything was AES256 except the security tests' throwaway account,
       # every account has AES keys, and no client offered only RC4.
       - { key: 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Kerberos\Parameters', name: SupportedEncryptionTypes, type: DWord, value: 2147483640 }
+      # The key exchange groups of TLS, in the order of preference (the
+      # policy "ECC Curve Order"). The first group is a hybrid of X25519 and
+      # ML-KEM-768 for TLS 1.3: a recording of a session that used it cannot
+      # be decrypted later with a quantum computer. It is in Windows Server
+      # 2025 since the update of July 2026 (KB5099536), and it is off until a
+      # list names it. The list replaces the default list of Windows, so the
+      # three default groups stay in it: a client that does not have the
+      # hybrid group uses one of them. The list is for all TLS on the server
+      # (LDAPS, Remote Desktop, and the connections that the server makes).
+      # Schannel reads the list when Windows starts, so the change takes
+      # effect at the next restart.
+      - key: 'HKLM\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002'
+        name: EccCurves
+        type: MultiString
+        value: [X25519_MLKEM768, curve25519, NistP256, NistP384]
     # No administrative template has these settings, so they are preference
     # items. A preference item stays on the server if the GPO goes.
     preferences:
