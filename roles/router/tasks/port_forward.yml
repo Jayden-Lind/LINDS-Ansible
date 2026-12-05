@@ -7,7 +7,7 @@
 # keeps the forwards.
 #
 # The token is k8s_port_forward_token (vault, inventory/router.yml). It can
-# only read Services; LINDS-Kubernetes base/router/port-forward-reader.yaml
+# only read Services; LINDS-Kubernetes platform/base/router/port-forward-reader.yaml
 # makes it.
 
 - name: k8s-port-forward config directory

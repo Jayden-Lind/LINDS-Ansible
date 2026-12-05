@@ -14,8 +14,8 @@ It does three things on a host:
    node_exporter serves that one file.
 3. **Alert.** Prometheus in the cluster scrapes both hosts, and its rules go to
    Discord through the existing Alertmanager. That half is in
-   LINDS-Kubernetes: `base/monitoring/proxmox-storage-health.yaml` (scrape and
-   rules) and the `Storage.+` route in `base/monitoring/alertmanager-config.yaml`.
+   LINDS-Kubernetes: `platform/base/monitoring/proxmox-storage-health.yaml` (scrape and
+   rules) and the `Storage.+` route in `platform/base/monitoring/alertmanager-config.yaml`.
 
 ```
  drives ── zpool · smartctl · perccli · lvs
@@ -135,7 +135,7 @@ About 260 series per host. node_exporter's own collectors are switched off;
 ## Alerts
 
 The rules, their thresholds and what to do about each are in
-LINDS-Kubernetes `base/monitoring/proxmox-storage-health.yaml`; that file is
+LINDS-Kubernetes `platform/base/monitoring/proxmox-storage-health.yaml`; that file is
 the reference. In outline:
 
 | About | Critical | Warning |
