@@ -31,7 +31,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Only main can use the environment, so only a workflow of main can read
-    # the token. The token can only start a workflow of LINDS-Deploy.
+    # the token. Do not add a step or an action to this job: code that runs
+    # in the job can get the token.
     environment:
       name: deploy
       deployment: false

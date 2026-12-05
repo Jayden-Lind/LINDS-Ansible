@@ -135,9 +135,10 @@ the LAN. So the deploy runs on a GitHub Actions runner on `jd-jump-01`.
 This repository is public. On a public repository, a pull request from a fork
 can ask for a self-hosted runner, and each job log is public. So the runner
 belongs to the private repository LINDS-Deploy, and the workflow `Deploy` of
-this repository only starts a workflow there. Its token can do nothing else,
-and that workflow always deploys `main`. The SSH keys, the vault password and
-the keytab stay on `jd-jump-01`. See the README of LINDS-Deploy.
+this repository only starts a workflow there. The token for that is a secret
+of the environment `deploy`, which only the branch `main` can use. The
+workflow of LINDS-Deploy always deploys `main`. The SSH keys, the vault
+password and the keytab stay on `jd-jump-01`. See the README of LINDS-Deploy.
 
 Each six hours, LINDS-Deploy starts a run by itself. That run does a deploy
 that an earlier run did not do.
