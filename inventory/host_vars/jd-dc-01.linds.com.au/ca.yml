@@ -6,10 +6,22 @@ windows_ca_key_algorithm: ECDSA_P384
 windows_ca_key_length: 384
 windows_ca_hash: SHA384
 
-# The CA starts with no templates, so no computer enrols from it by accident.
-# To move a template to this CA, add its name to windows_ca_templates.
+# The CA starts with no default templates, so no computer enrols from it by
+# accident. To move a template to this CA, add its name to
+# windows_ca_templates.
+# WebServerEC: a server certificate with the names from the request, for a
+# key on the curve P-384. It is a copy of WebServer, which takes only keys of
+# 2048 bits or more. Only the administrators of the domain can enrol it. The
+# remote-access server of jd-router-01 gets its certificate with it
+# (roles/router, "IPsec certificate rotation").
 windows_ca_default_templates: false
-windows_ca_templates: []
+windows_ca_template_copies:
+  - name: WebServerEC
+    display_name: Web Server (elliptic curve)
+    source: WebServer
+    minimum_key_size: 384
+windows_ca_templates:
+  - WebServerEC
 
 # The state and the backup of this CA: windows-state/ca/linds-CA-G2.
 windows_ca_state_subdir: linds-CA-G2

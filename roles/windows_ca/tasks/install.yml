@@ -68,6 +68,20 @@
     - not windows_ca_configured.output[0]
     - windows_ca_backups.files | length == 0
 
+# The templates are objects of the forest. A copy must exist before the CA
+# can issue it.
+- name: Make the copies of certificate templates
+  ansible.windows.win_powershell:
+    parameters:
+      Name: "{{ item.name }}"
+      DisplayName: "{{ item.display_name }}"
+      Source: "{{ item.source }}"
+      MinimumKeySize: "{{ item.minimum_key_size }}"
+    script: "{{ lookup('ansible.builtin.file', 'template-copy.ps1') }}"
+  loop: "{{ windows_ca_template_copies }}"
+  loop_control:
+    label: "{{ item.name }}"
+
 # A CA issues the templates in the attribute certificateTemplates of its
 # enrollment service object. This is what Add-CATemplate changes.
 - name: Publish only the listed certificate templates

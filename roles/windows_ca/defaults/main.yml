@@ -21,6 +21,14 @@ windows_ca_default_templates: true
 # the list. After a restore the CA issues the default set.
 windows_ca_templates: []
 
+# Certificate templates that are copies of templates of Windows, with a
+# different minimum key size. Windows compares that size with the size of each
+# key, so a template for RSA keys (2048) refuses an elliptic curve key (384).
+# Each item: name, display_name, source, minimum_key_size. The copy has the
+# usages, the validity and the permissions of the source. To make the CA issue
+# a copy, add its name to windows_ca_templates.
+windows_ca_template_copies: []
+
 # The state directory. The path starts at the folder of ansible.cfg, so it is
 # the same for each playbook.
 windows_state_dir: "{{ ansible_config_file | dirname }}/windows-state"
