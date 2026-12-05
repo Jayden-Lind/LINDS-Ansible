@@ -19,4 +19,3 @@
     sysctl_file: "{{ torrent_sysctl_file }}"
     reload: true
   loop: "{{ torrent_sysctl_settings | dict2items }}"
-

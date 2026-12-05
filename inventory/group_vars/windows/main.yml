@@ -1,18 +1,13 @@
 ---
-# WinRM over Kerberos. Nothing secret lives here - authentication comes from
-# the operator's ticket cache (`kinit -f Administrator@LINDS.COM.AU`). DNS
-# finds the KDCs (_kerberos._tcp.linds.com.au), so no krb5.conf is needed.
+# WinRM with Kerberos. No secret is here: the ticket comes from the ticket
+# cache (`kinit -f Administrator@LINDS.COM.AU`), and DNS finds the KDCs.
 #
-# Two constraints, both learned the hard way:
-#
-#   * The venv must be built against /usr/bin/python3, not the nix Python.
-#     pykerberos links against the system MIT krb5 and will not load under
-#     nix's glibc (`libgssapi_krb5.so.2: cannot open shared object file`).
-#
-#   * Kerberos delegation is REQUIRED, not optional. The GPMC cmdlets make an
-#     onward LDAP bind and fail with LDAP_OPERATIONS_ERROR (0x80072020)
-#     without a forwarded ticket. CredSSP is the usual workaround and is
-#     deliberately rejected here because it weakens the servers.
+# - Build the venv with /usr/bin/python3: pykerberos needs the MIT krb5 of the
+#   system.
+# - CAUTION: Kerberos delegation is necessary. The GPMC cmdlets make a second
+#   LDAP bind, and without a forwarded ticket they fail with
+#   LDAP_OPERATIONS_ERROR (0x80072020). CredSSP is not used: it makes the
+#   servers weaker.
 ansible_connection: winrm
 ansible_port: 5985
 ansible_winrm_transport: kerberos

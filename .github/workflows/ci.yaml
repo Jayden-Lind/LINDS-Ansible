@@ -1,0 +1,133 @@
+name: CI
+
+# The checks of each pull request and of main. They need no secret, no vault
+# password and no access to the hosts, so they run on the runners of GitHub.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=pypi depName=ansible-lint
+  ANSIBLE_LINT_VERSION: 26.11.1
+  # renovate: datasource=docker depName=koalaman/shellcheck
+  SHELLCHECK_VERSION: v0.12.0
+
+jobs:
+  ansible:
+    name: Ansible
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ansible-core has the version of requirements.txt, and the collections
+      # have the versions of requirements.yml, as on jd-jump-01.
+      - name: Install Ansible and the collections
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/pip" install --quiet \
+            "$(grep '^ansible-core' requirements.txt)" "ansible-lint==${ANSIBLE_LINT_VERSION}"
+          echo "${RUNNER_TEMP}/venv/bin" >> "${GITHUB_PATH}"
+          # Galaxy closes a connection at times. Try three times.
+          for attempt in 1 2 3; do
+            if "${RUNNER_TEMP}/venv/bin/ansible-galaxy" collection install -r requirements.yml; then
+              break
+            fi
+            [ "${attempt}" -lt 3 ] || exit 1
+            sleep 15
+          done
+          # The checks read no secret, but ansible.cfg names a password file.
+          echo "not-the-password" > "${RUNNER_TEMP}/vault-password"
+          echo "ANSIBLE_VAULT_PASSWORD_FILE=${RUNNER_TEMP}/vault-password" >> "${GITHUB_ENV}"
+
+      - name: Syntax of each playbook
+        run: |
+          for playbook in playbooks/*.yml playbooks/windows/*.yml; do
+            ansible-playbook --syntax-check "${playbook}"
+          done
+
+      - name: ansible-lint
+        run: ansible-lint
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Unit tests of the scripts that go to the hosts
+        run: |
+          python3 -m unittest discover -s roles/router/tests
+          python3 -m unittest discover -s roles/storage_health/tests
+
+      # Each test makes network namespaces, loads the rules of a router and
+      # sends packets through them.
+      - name: The firewall rules of each router
+        run: |
+          command -v nft > /dev/null || sudo apt-get install --yes --quiet nftables
+          sudo unshare -n bash roles/router/tests/jd-ruleset-netns.sh roles/router/files/jd/etc/nftables.conf
+          sudo unshare -n bash roles/router/tests/linds-ruleset-netns.sh roles/router/files/linds/etc/nftables.conf
+
+  repository:
+    name: Secrets, scripts and workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The repository is public. A vault file that is not encrypted shows
+      # its secrets to all.
+      - name: Each vault file is encrypted
+        run: |
+          bad=0
+          # The first bytes of a file that ansible-vault encrypted.
+          header=$(printf '\x24ANSIBLE_VAULT')
+          encrypted() { [ "$(head -c 14 "$1")" = "${header}" ]; }
+          while IFS= read -r -d '' file; do
+            if ! encrypted "${file}"; then
+              echo "::error file=${file}::The name has 'vault', but the file is not encrypted with ansible-vault."
+              bad=1
+            fi
+          done < <(git ls-files -z '*vault*')
+          # A file that is encrypted on the base branch stays encrypted.
+          if [ -n "${GITHUB_BASE_REF}" ]; then
+            git fetch --quiet --depth=1 origin "${GITHUB_BASE_REF}"
+            while IFS= read -r -d '' file; do
+              if [ "$(git show "FETCH_HEAD:${file}" | head -c 14)" = "${header}" ] && ! encrypted "${file}"; then
+                echo "::error file=${file}::The file was encrypted with ansible-vault, and now it is not."
+                bad=1
+              fi
+            done < <(git diff -z --name-only --diff-filter=M FETCH_HEAD HEAD)
+          fi
+          exit "${bad}"
+
+      # The image has a fixed version. The shellcheck of the runner changes.
+      - name: shellcheck
+        run: |
+          git ls-files -z '*.sh' | xargs -0 \
+            docker run --rm -v "${PWD}:/mnt" -w /mnt "koalaman/shellcheck:${SHELLCHECK_VERSION}" --severity=error
+
+      - name: Syntax of the Python scripts
+        run: |
+          git ls-files -z '*.py' deploy/linds-ansible-deploy | xargs -0 python3 -m py_compile
+
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color

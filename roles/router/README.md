@@ -163,7 +163,7 @@ To see the forwards:
 * `router forwards`: each forward with its count of new connections, each
   refused request, the static rules and the UPnP mappings.
 * `router logs forwards`: the log of the daemon.
-* Alerts (LINDS-Kubernetes `base/monitoring/router-metrics.yaml`):
+* Alerts (LINDS-Kubernetes `platform/base/monitoring/router-metrics.yaml`):
   `RouterPortForwardAPIDown`, `RouterPortForwardRefused`,
   `RouterPortForwardStale`.
 
@@ -1503,7 +1503,7 @@ The smokeping prober and Unbound start after `wan-online.service`, which
 waits at most 30 s for the WAN default routes. A prober that starts before
 the lease never pings its internet targets.
 The Router dashboard in Grafana (folder Network) shows the data. These
-alerts go to Discord (LINDS-Kubernetes `base/monitoring/router-metrics.yaml`):
+alerts go to Discord (LINDS-Kubernetes `platform/base/monitoring/router-metrics.yaml`):
 
 * 10 minutes on the backup WAN, or a backup WAN that fails its health checks.
 * The site tunnel down, a BGP peer down, or no WireGuard handshake for

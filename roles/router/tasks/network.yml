@@ -1,16 +1,12 @@
 ---
-# systemd-networkd owns every interface. The files are the plain ones in
-# files/<router_site>/etc/systemd/network (edit those); only the WireGuard
-# .netdev files are rendered, because their peer endpoint and public key are
-# vault values, and that happens in wireguard.yml, after the firewall is up
-# (tasks/main.yml says why). Anything in /etc/systemd/network this role did
-# not write is removed, so deleting a file from the role deletes the
-# interface from the box.
+# systemd-networkd manages each interface. The files are in
+# files/<router_site>/etc/systemd/network. Only the WireGuard .netdev files
+# are templates (wireguard.yml). The role removes each file in
+# /etc/systemd/network that it did not write.
 #
-# First run on a fresh cloud image: the .link files rename the NICs by MAC
-# (ens18 -> mgmt0 ...) and cloud-init's own network config is retired, which
-# needs a reboot to take cleanly. Later runs reload in place; a changed
-# .netdev is deleted first so networkd recreates it with the new properties.
+# NOTE: On a new cloud image, the .link files rename the NICs by MAC, and that
+# needs a reboot. Later runs reload: a changed .netdev is deleted first, so
+# that networkd makes it again.
 
 - name: networkd files
   ansible.builtin.copy:

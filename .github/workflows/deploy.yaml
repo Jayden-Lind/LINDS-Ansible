@@ -1,0 +1,39 @@
+name: Deploy
+
+# A merge to main starts the deploy. A pull request from a branch of this
+# repository starts its preview. Both run on jd-jump-01, through the private
+# repository LINDS-Deploy. See deploy/README.md.
+
+on:
+  push:
+    branches: [main]
+  # For a pull request, the workflow of main runs, not the one of the pull
+  # request. The job checks out no code and uses no value from the pull
+  # request, so a pull request cannot change what runs.
+  pull_request_target:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  start:
+    name: Start a run of LINDS-Deploy
+    # Not for a pull request from a fork.
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Only main can use the environment, so only a workflow of main can read
+    # the token. The token can only start a workflow of LINDS-Deploy.
+    environment:
+      name: deploy
+      deployment: false
+    steps:
+      - name: Start the workflow Deploy of LINDS-Deploy
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret DEPLOY_TOKEN of the environment deploy is not set. See the README of LINDS-Deploy."
+            exit 1
+          fi
+          gh workflow run deploy.yaml --repo Jayden-Lind/LINDS-Deploy --ref main --field repository=LINDS-Ansible

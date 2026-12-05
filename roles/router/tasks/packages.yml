@@ -214,23 +214,13 @@
     path: /etc/systemd/system/snmpd.service.d
     state: absent
 
-# The genericcloud image boots Debian's cloud kernel: same version as the
-# full one, trimmed module set — but it carries everything a virtio router
-# needs (tunnels, cake/bbr, mlx5 for the ConnectX VF, nf_flow_table). It is
-# kept; router_kernel_backports moves it to the backports version.
+# The cloud kernel of the genericcloud image has all that a virtio router
+# needs. router_kernel_backports moves it to the backports version.
 #
-# The kernel only moves when asked to (router_apt_upgrade) or when the box is
-# still on stable's kernel (a first build: no "~bpo" in the installed
-# version). Until 2026-10 this task was `state: latest` on every run, which
-# had two effects on a run meant to change one firewall rule:
-#   * a newer kernel in backports was installed and the router rebooted
-#     mid-run (network.yml);
-#   * between a `linux` upload to backports and the matching
-#     `linux-signed-amd64` one, the meta-package is uninstallable ("held
-#     broken packages", seen 2026-10-05: 7.1.13 wanting a linux-base that the
-#     archive had already replaced with 7.2.6) and the run died here, before
-#     any config task. An upgrade run still fails in that window; wait for the
-#     signed upload and run it again.
+# The kernel changes only with router_apt_upgrade, or on a first build.
+# NOTE: Between an upload of `linux` to backports and the upload of
+# `linux-signed-amd64`, the meta-package cannot install, and an upgrade run
+# fails here. Wait for the signed upload and run it again.
 - name: Installed kernel meta-package version
   ansible.builtin.command: dpkg-query -W -f '${Version}' linux-image-cloud-amd64
   register: router_kernel_installed

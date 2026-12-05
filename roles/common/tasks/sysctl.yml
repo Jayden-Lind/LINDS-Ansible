@@ -19,4 +19,3 @@
   when:
     - (not common_sysctl_vm_only | bool) or (common_is_vm_guest | bool)
     - common_is_highmem | bool
-

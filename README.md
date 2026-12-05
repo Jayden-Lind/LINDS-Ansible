@@ -25,11 +25,19 @@ All text in this repository uses Simplified Technical English. See
 
 Merging to `main` applies the playbooks in `deploy/playbooks` to their
 hosts: both routers, the Proxmox hosts, the TrueNAS, the Plex and torrent
-hosts, the jump host, and the Windows servers. The deploy runs on
-`jd-jump-01`. See [deploy/README.md](deploy/README.md).
+hosts, the jump host, and the Windows servers. The workflow `Deploy` starts
+the deploy on `jd-jump-01`. See [deploy/README.md](deploy/README.md).
 
 **NOTE:** If you change a host by hand, the deploy does not undo the change.
 It stops for that playbook until the change is merged.
+
+## Checks
+
+GitHub Actions checks each pull request
+([`.github/workflows/ci.yaml`](.github/workflows/ci.yaml)): the syntax of each
+playbook, `ansible-lint`, the unit tests, the firewall rules of each router,
+and that each vault file is encrypted. A comment on the pull request shows
+what a merge applies to the hosts.
 
 ## Layout
 

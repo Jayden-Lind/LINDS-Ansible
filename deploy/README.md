@@ -1,13 +1,13 @@
 # deploy
 
 Merging to `main` applies the playbooks in [`playbooks`](playbooks) to their
-hosts. [`linds-ansible-deploy`](linds-ansible-deploy) runs on `jd-jump-01`
-from a systemd user timer. It looks for a new commit on `main` every five
-minutes.
+hosts. The workflow [`Deploy`](../.github/workflows/deploy.yaml) starts
+[`linds-ansible-deploy`](linds-ansible-deploy) on `jd-jump-01`, through the
+runner of the private repository LINDS-Deploy.
 
-Before you merge, each pull request shows what the merge does: a second timer
-runs the same checks on the pull request and writes the result on it. See
-[Previews of pull requests](#previews-of-pull-requests).
+Before you merge, each pull request shows what the merge does: the same
+workflow runs the same checks on the pull request and writes the result on
+it. See [Previews of pull requests](#previews-of-pull-requests).
 
 ## What it does
 
@@ -56,11 +56,11 @@ merged Renovate update is used from the next deploy.
 - **Run the other playbooks.** The playbooks in `playbooks/windows/` make or
   remove servers, or ask for input. A renewal by `certificates.yml` looks like
   drift to the deploy. Run them by hand.
-- **Run during a Talos deploy.** If `linds-tf-deploy` runs, the deploy waits
-  for the next poll.
+- **Run during a Talos deploy.** If `linds-tf-deploy` runs, the deploy
+  waits. The workflow of LINDS-Deploy tries again each minute, for one hour.
 - **Run at the same time as a playbook that a person runs.** If an
-  `ansible-playbook` process runs on `jd-jump-01`, the deploy waits for the
-  next poll.
+  `ansible-playbook` process runs on `jd-jump-01`, the deploy waits in the
+  same way.
 
 **CAUTION:** The deploy cannot see a playbook that runs on a different
 computer, or a job that is between two playbooks. Before you build, replace
@@ -86,7 +86,7 @@ with the file `paused`.
   That ticket stops after 10 hours, and a restart removes it.
 
 If there is no ticket, the deploy does not apply `windows.yml`, and it sets
-the status to failure. When a ticket exists again, the next poll tries again.
+the status to failure. When a ticket exists again, the next run tries again.
 
 ### The account of the deploy
 
@@ -127,23 +127,25 @@ remove the keytab.
 **NOTE:** A change to `windows.yml` takes about 40 minutes: two checks of
 about 12 minutes each, then the apply.
 
-## Why a timer, not GitHub Actions
+## Why the runner is in a private repository
 
 The playbooks must run inside the network. The hosts are only reachable from
-the LAN. This rules out the runners that GitHub hosts.
+the LAN. So the deploy runs on a GitHub Actions runner on `jd-jump-01`.
 
-The repository is public, which rules out a self-hosted runner. On a public
-repository, a runner takes jobs from any workflow that a pull request from a
-fork brings, after that run is approved. The runner would hold root SSH
-access to both sites, the vault password and a domain administrator ticket.
-The logs of every run would be public. The timer only runs what is on
-`main`. It needs nothing from GitHub but a fetch, and its logs stay on the
-box.
+This repository is public. On a public repository, a pull request from a fork
+can ask for a self-hosted runner, and each job log is public. So the runner
+belongs to the private repository LINDS-Deploy, and the workflow `Deploy` of
+this repository only starts a workflow there. Its token can do nothing else,
+and that workflow always deploys `main`. The SSH keys, the vault password and
+the keytab stay on `jd-jump-01`. See the README of LINDS-Deploy.
+
+Each six hours, LINDS-Deploy starts a run by itself. That run does a deploy
+that an earlier run did not do.
 
 ## Previews of pull requests
 
-Every five minutes, `linds-ansible-deploy --previews` looks at the open pull
-requests. It previews a pull request from a branch of this repository. It
+When a pull request or `main` changes, `linds-ansible-deploy --previews` looks
+at the open pull requests. It previews a pull request from a branch of this repository. It
 never previews a pull request from a fork.
 
 For each pull request, it does these steps:
@@ -166,7 +168,7 @@ can hold secrets, so that output stays in `logs/` on `jd-jump-01`.
 
 A pull request that changes `windows.yml` needs a Kerberos ticket, as the
 deploy does. If there is no ticket, the status of `windows` is pending. When
-a ticket exists, the next poll checks it.
+a ticket exists, the next run checks it.
 
 **NOTE:** A preview runs the code of the pull request in check mode. A task
 with `check_mode: false` runs for real. Previews run only for branches of
@@ -174,18 +176,20 @@ this repository, so only code that you or Renovate push runs.
 
 ## Install
 
-On `jd-jump-01`, as `jayden` (user lingering is already on):
+1. Install the runner. See the README of LINDS-Deploy.
+2. On `jd-jump-01`, as `jayden`, make the clone and install the two units:
 
-```shell
-git clone https://github.com/Jayden-Lind/LINDS-Ansible.git ~/.local/state/linds-ansible-deploy/repo
-mkdir -p ~/.config/systemd/user
-cp ~/.local/state/linds-ansible-deploy/repo/deploy/systemd/linds-ansible-{deploy,preview}.{service,timer} ~/.config/systemd/user/
-systemctl --user daemon-reload
+   ```shell
+   git clone https://github.com/Jayden-Lind/LINDS-Ansible.git ~/.local/state/linds-ansible-deploy/repo
+   mkdir -p ~/.config/systemd/user
+   cp ~/.local/state/linds-ansible-deploy/repo/deploy/systemd/linds-ansible-{deploy,preview}.service ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   ```
 
-~/.local/state/linds-ansible-deploy/repo/deploy/linds-ansible-deploy --dry-run   # read what it would do
-systemctl --user enable --now linds-ansible-deploy.timer
-systemctl --user enable --now linds-ansible-preview.timer
-```
+3. Read what a deploy would do:
+   `~/.local/state/linds-ansible-deploy/repo/deploy/linds-ansible-deploy --dry-run`
+4. Put the secret `DEPLOY_TOKEN` in the environment `deploy` of this
+   repository. See the README of LINDS-Deploy.
 
 The deploy and the previews use the same lock. One waits while the other
 runs.
@@ -203,7 +207,7 @@ The commands are in `~/.local/state/linds-ansible-deploy/repo/deploy/`.
 
 | To | Do this |
 | --- | --- |
-| Deploy now, not at the next poll | `systemctl --user start linds-ansible-deploy.service` |
+| Deploy now | `gh workflow run deploy.yaml -R Jayden-Lind/LINDS-Deploy -f repository=LINDS-Ansible`, or `systemctl --user start linds-ansible-deploy.service` on `jd-jump-01` |
 | See what a deploy would do | `linds-ansible-deploy --dry-run`. It changes nothing. |
 | See what a branch would do | `linds-ansible-deploy --dry-run --ref <branch>` |
 | Try a failed entry again | `linds-ansible-deploy --retry`, optionally with `--only <name>` |
@@ -221,7 +225,7 @@ The commands are in `~/.local/state/linds-ansible-deploy/repo/deploy/`.
 
 | File | Contents |
 | --- | --- |
-| `repo/` | The clone. The timer runs the script from it. |
+| `repo/` | The clone. Each run starts the script from it. |
 | `previous/` | A worktree for the check from the commit that the deploy applied last |
 | `dry-run/` | A worktree for `--dry-run` |
 | `preview/` | A worktree for the previews of pull requests |
@@ -248,7 +252,7 @@ The commands are in `~/.local/state/linds-ansible-deploy/repo/deploy/`.
   Then run `--retry`.
 - **"no Kerberos ticket"**: the keytab is not there. Make it again (see
   [Windows](#windows)), or run `kinit -f Administrator@LINDS.COM.AU` on
-  `jd-jump-01`. The next poll tries again.
+  `jd-jump-01`. The next run tries again.
 - **"kinit -f -k failed"**: the keytab does not match the account. Make sure
   that the account is enabled, then make the keytab again and run `--retry`.
 - **"the apply failed"**: read the output in `logs/`. Fix the cause, then run

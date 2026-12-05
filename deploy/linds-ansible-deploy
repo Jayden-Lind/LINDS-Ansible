@@ -53,7 +53,7 @@ VAULT_PASSWORD = Path(
 )
 REPO_URL = "https://github.com/Jayden-Lind/LINDS-Ansible.git"
 GITHUB_REPO = "Jayden-Lind/LINDS-Ansible"
-REPO = STATE / "repo"  # the clone; the timer runs this script from it
+REPO = STATE / "repo"  # the clone; each run starts this script from it
 PREVIOUS = STATE / "previous"  # a worktree at the commit an entry was last deployed from
 DRY_RUN = STATE / "dry-run"  # a worktree for --dry-run
 LOGS = STATE / "logs"
@@ -159,9 +159,10 @@ def github_status(sha, context, state, description, kind="deploy"):
 
 
 # The alert goes to Alertmanager, which sends it to Discord. While the failure
-# stands, each poll raises it again about once an hour, each time ending two
-# hours out. A later success resolves it: the same alert with an end time
-# that has passed.
+# stands, a run raises it again if the last time is more than 50 minutes ago,
+# each time ending seven hours out. That is longer than the six hours between
+# the scheduled runs of LINDS-Deploy. A later success resolves it: the same
+# alert with an end time that has passed.
 def alert(name, summary, start=None, end=None):
     try:
         r = subprocess.run(
@@ -169,7 +170,7 @@ def alert(name, summary, start=None, end=None):
              "--alertmanager.url=http://localhost:9093", "alert", "add", "alertname=LindsAnsibleDeployFailed",
              "severity=warning", f"entry={name}",
              f"--annotation=summary=LINDS-Ansible deploy of {name}: {summary[:450]}",
-             f"--start={start or now_utc()}", f"--end={end or now_utc(120)}"],
+             f"--start={start or now_utc()}", f"--end={end or now_utc(420)}"],
             capture_output=True, text=True)
         ok = r.returncode == 0
     except OSError:
@@ -664,8 +665,9 @@ def preview_entry(env, entry, n, target, needs_kerberos):
 def deploy_notes(names):
     """What stops a merge from being applied now."""
     notes = []
-    if subprocess.run(["systemctl", "--user", "is-enabled", "--quiet", "linds-ansible-deploy.timer"]).returncode:
-        notes.append("**NOTE:** The deploy timer is off on jd-jump-01. A merge applies nothing until it is on.")
+    if subprocess.run(["systemctl", "--user", "is-active", "--quiet", "linds-deploy-runner.service"]).returncode:
+        notes.append("**NOTE:** The runner of LINDS-Deploy does not run on jd-jump-01. "
+                     "A merge applies nothing until it runs.")
     if (STATE / "paused").exists():
         notes.append("**NOTE:** The deploy is paused. A merge applies nothing until you remove the file `paused`.")
     failed = read_json("failed.json")

@@ -5,4 +5,3 @@
     name: "{{ torrent_packages }}"
     state: present
     update_cache: true
-
