@@ -25,9 +25,24 @@
     - torrent_user != 'root'
     - "'qbittorrent-nox@root.service' in ansible_facts.services"
 
+# The unit of the package has no Restart setting, so qBittorrent stays stopped
+# after a crash. The file applies to each instance of the unit. A dest that
+# ends with "/" makes the directory, also in check mode.
+- name: Start qBittorrent again after a crash
+  become: true
+  ansible.builtin.copy:
+    src: restart.conf
+    dest: /etc/systemd/system/qbittorrent-nox@.service.d/
+    owner: root
+    group: root
+    mode: "0644"
+  register: torrent_restart_conf
+
+# daemon_reload makes systemd read the file. It does not restart qBittorrent.
 - name: Enable and start qBittorrent
   become: true
-  ansible.builtin.service:
+  ansible.builtin.systemd_service:
     name: "{{ torrent_service_name }}"
     state: started
     enabled: true
+    daemon_reload: "{{ torrent_restart_conf is changed }}"
