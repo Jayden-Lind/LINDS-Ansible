@@ -3,9 +3,10 @@
 # swanctl.conf). The credentials come from the same vault values the vyos
 # role fed VyOS's PKI store — bare base64 DER — wrapped as PEM by the to_pem
 # filter. Every router has the site-to-site certificate (one certificate,
-# both ends). A site with remote access (router_road_warrior) also gets that
-# server certificate and the EAP users, which render into
-# conf.d/secrets.conf; its swanctl.conf includes that directory.
+# both ends). A site with remote access (router_road_warrior) also gets the
+# two server certificates of the remote access (one from linds-CA, one from
+# linds-CA-G2), the certificate of linds-CA-G2, and the EAP users, which
+# render into conf.d/secrets.conf; its swanctl.conf includes that directory.
 
 - name: swanctl directories
   ansible.builtin.file:
@@ -21,6 +22,16 @@
     mode: '0644'
   notify: reload swanctl
 
+# charon selects the server certificate from the CA that the device asks
+# for. It can do that only if it has the certificate of that CA.
+- name: LINDS CA G2
+  ansible.builtin.copy:
+    dest: /etc/swanctl/x509ca/LINDS-CA-G2.pem
+    content: "{{ lookup('ansible.builtin.file', router_ipsec_remote_g2_ca_file) | to_pem('certificate') }}"
+    mode: '0644'
+  when: router_road_warrior | bool
+  notify: reload swanctl
+
 - name: Certificates
   ansible.builtin.copy:
     dest: "/etc/swanctl/x509/{{ item.name }}.pem"
@@ -29,9 +40,10 @@
   loop:
     - {name: IPSEC, value: "{{ pub_key }}"}
     - {name: ipsec_remote, value: "{{ ipsec_remote_pub }}"}
+    - {name: ipsec_remote_g2, value: "{{ ipsec_remote_g2_pub }}"}
   loop_control:
     label: "{{ item.name }}"
-  when: item.name != 'ipsec_remote' or router_road_warrior | bool
+  when: item.name == 'IPSEC' or router_road_warrior | bool
   notify: reload swanctl
 
 - name: Private keys
@@ -42,9 +54,10 @@
   loop:
     - {name: IPSEC, value: "{{ priv_key }}"}
     - {name: ipsec_remote, value: "{{ ipsec_remote_priv }}"}
+    - {name: ipsec_remote_g2, value: "{{ ipsec_remote_g2_priv }}"}
   loop_control:
     label: "{{ item.name }}"
-  when: item.name != 'ipsec_remote' or router_road_warrior | bool
+  when: item.name == 'IPSEC' or router_road_warrior | bool
   no_log: true
   notify: reload swanctl
 
@@ -52,7 +65,9 @@
   ansible.builtin.find:
     paths: [/etc/swanctl/x509, /etc/swanctl/x509ca, /etc/swanctl/private]
     file_type: file
-    excludes: "{{ ['IPSEC.pem', 'LINDS-CA.pem'] + (['ipsec_remote.pem'] if router_road_warrior | bool else []) }}"
+    excludes: >-
+      {{ ['IPSEC.pem', 'LINDS-CA.pem']
+         + (['ipsec_remote.pem', 'ipsec_remote_g2.pem', 'LINDS-CA-G2.pem'] if router_road_warrior | bool else []) }}
   register: router_swanctl_stale
 
 - name: Remove stale credentials

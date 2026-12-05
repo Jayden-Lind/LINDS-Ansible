@@ -87,7 +87,17 @@ router_vpn_profile_cas:
   - name: linds-CA-G2
     id: ca-g2
     uuid: AEB5AEED-635A-43E4-B2CD-412C3408E7D2
-    file: "{{ playbook_dir }}/../windows-state/ca/linds-CA-G2/linds-CA-G2.cer"
+    file: "{{ router_ipsec_remote_g2_ca_file }}"
+# The server certificate that a device with the profile asks for: the name of
+# its CA and the type of its key (RSA, ECDSA256, ECDSA384 or ECDSA521). The
+# device asks the server for a certificate from this CA only, and it accepts
+# no key of a different type. The values agree with the second certificate of
+# LINDS_MOBILE (ipsec_remote_g2).
+router_vpn_profile_server_ca: linds-CA-G2
+router_vpn_profile_certificate_type: ECDSA384
+# The certificate of linds-CA-G2, as the capture of the CA writes it. The
+# router with remote access gets it, and the VPN profile has it.
+router_ipsec_remote_g2_ca_file: "{{ playbook_dir }}/../windows-state/ca/linds-CA-G2/linds-CA-G2.cer"
 # Connections `swanctl --list-conns` must show (tasks/validate.yml).
 router_ipsec_connections: [LINDS]
 # Routing tables the validator prints besides main (information only).
