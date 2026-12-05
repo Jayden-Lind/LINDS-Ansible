@@ -73,6 +73,21 @@ router_ipsec_mobile_ppk_id: linds-mobile
 # the server name.
 router_vpn_profile_name: LINDS VPN (PQ)
 router_vpn_profile_server: jd-pfsense.linds.com.au
+# The CA certificates that the profile makes the device trust. The device
+# accepts a server certificate from each of them, so the server certificate
+# can move from linds-CA to linds-CA-G2 and the devices keep their profile.
+# `file` is a file of this role or a path. The file has the certificate in
+# base64, with or without the PEM lines. `uuid` is the identity of the item
+# on the device: do not change it.
+router_vpn_profile_cas:
+  - name: linds-CA
+    id: ca
+    uuid: 2D7884D3-6EA1-46C4-88FB-2EACBE05C1F1
+    file: linds-ca.cer
+  - name: linds-CA-G2
+    id: ca-g2
+    uuid: AEB5AEED-635A-43E4-B2CD-412C3408E7D2
+    file: "{{ playbook_dir }}/../windows-state/ca/linds-CA-G2/linds-CA-G2.cer"
 # Connections `swanctl --list-conns` must show (tasks/validate.yml).
 router_ipsec_connections: [LINDS]
 # Routing tables the validator prints besides main (information only).

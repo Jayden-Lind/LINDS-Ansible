@@ -1324,7 +1324,8 @@ connection. Each person still logs in with their own account.
 
 ### Make the VPN profile
 
-The profile is for iOS 18, macOS 15, or later. It has the CA certificate,
+The profile is for iOS 18, macOS 15, or later. It has the CA certificates
+`linds-CA` and `linds-CA-G2` (`router_vpn_profile_cas`),
 the server name, the proposal (AES-256-GCM, SHA-384, group 20) and the key.
 It has no account name and no password.
 

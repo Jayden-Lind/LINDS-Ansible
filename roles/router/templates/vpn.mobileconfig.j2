@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 {# The VPN profile for Apple devices (tasks/vpn_profile.yml). The keys are in
    Apple's device-management reference, payload com.apple.vpn.managed. The
-   three UUIDs do not change: a device that installs a newer copy replaces
+   UUIDs do not change: a device that installs a newer copy replaces
    the older copy. The profile has no account name and no password: the
    device asks for them when a person installs the profile. #}
 <plist version="1.0">
@@ -23,20 +23,22 @@
     <integer>1</integer>
     <key>PayloadContent</key>
     <array>
+{% for ca in router_vpn_profile_cas %}
         <dict>
             <key>PayloadDisplayName</key>
-            <string>linds-CA</string>
+            <string>{{ ca.name }}</string>
             <key>PayloadIdentifier</key>
-            <string>au.com.linds.vpn.ca</string>
+            <string>au.com.linds.vpn.{{ ca.id }}</string>
             <key>PayloadType</key>
             <string>com.apple.security.root</string>
             <key>PayloadUUID</key>
-            <string>2D7884D3-6EA1-46C4-88FB-2EACBE05C1F1</string>
+            <string>{{ ca.uuid }}</string>
             <key>PayloadVersion</key>
             <integer>1</integer>
             <key>PayloadContent</key>
-            <data>{{ lookup('ansible.builtin.file', 'linds-ca.cer') | regex_replace('\\s', '') }}</data>
+            <data>{{ lookup('ansible.builtin.file', ca.file) | regex_replace('-----[A-Z ]+-----', '') | regex_replace('\\s', '') }}</data>
         </dict>
+{% endfor %}
         <dict>
             <key>PayloadDisplayName</key>
             <string>{{ router_vpn_profile_name }}</string>
