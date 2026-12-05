@@ -45,6 +45,7 @@ The defaults are in `defaults/main.yml`. Set the lists in
 | `proxmox_sanoid_policies` | `[]` | The datasets that sanoid snapshots, and the template for each. |
 | `proxmox_sanoid_templates` | `ssd_short`: 14 daily snapshots | The sanoid retention templates. |
 | `proxmox_sanoid_optout` | `[]` | The datasets that sanoid must not snapshot. |
+| `proxmox_sanoid_conf_dir` | `/etc/sanoid` | The directory of `sanoid.conf`. |
 | `proxmox_lxc_containers` | `[]` | The LXC containers to make and start. |
 | `proxmox_packages` | Four packages | The packages to install. |
 | `proxmox_iscsi_kmods` | `target_core_mod`, `iscsi_target_mod` | The kernel modules to load. |

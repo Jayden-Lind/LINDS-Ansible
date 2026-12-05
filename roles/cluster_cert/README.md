@@ -51,6 +51,9 @@ request, which holds the public key, goes to the cluster.
 | `cluster_cert_bmc_password` | `""` | The baseboard controller login password. |
 | `cluster_cert_edgeos_user` | `ubnt` | The SSH user on an `edgeos` device. |
 | `cluster_cert_edgeos_file` | `cluster-cert.pem` | The file in `/config/auth` that holds the key and the certificate on an `edgeos` device. |
+| `cluster_cert_default_ports` | `8006` for `proxmox`, `443` for the other kinds | The TLS port of each device type. `cluster_cert_endpoint_port` uses it. |
+| `cluster_cert_default_verify_retries` | `100` for `idrac8`, `20` for the other kinds | The number of looks of each device type. `cluster_cert_verify_retries` uses it. |
+| `cluster_cert_bmc_login_set` | `true` if the user and the password are set | The role makes this value. Do not set it. |
 
 ## Device kinds
 

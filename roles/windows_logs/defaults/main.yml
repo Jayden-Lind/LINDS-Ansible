@@ -23,7 +23,7 @@ windows_logs_channels:
   # Send the failures (keyword Audit Failure), and the changes to accounts,
   # groups, the audit policy and the log itself.
   # Also send the events that the alert rules on attacks read
-  # (LINDS-Kubernetes platform/base/monitoring/windows-security-alerts.yaml):
+  # (LINDS-Kubernetes monitoring/core/windows-security-alerts.yaml):
   # - 4768 without pre-authentication (PreAuthType 0): AS-REP roasting.
   # - 4769 with an RC4 or DES ticket (0x17, 0x18, 0x1, 0x3): Kerberoasting.
   # - 4662 with access mask 0x100 (an extended right used on a directory
