@@ -160,9 +160,9 @@ def github_status(sha, context, state, description, kind="deploy"):
 
 # The alert goes to Alertmanager, which sends it to Discord. While the failure
 # stands, a run raises it again if the last time is more than 50 minutes ago,
-# each time ending seven hours out. That is longer than the six hours between
-# the scheduled runs of LINDS-Deploy. A later success resolves it: the same
-# alert with an end time that has passed.
+# each time ending 26 hours out. On a day with no merge, only the schedule of
+# LINDS-Deploy starts a run, and GitHub can start it many hours late. A later
+# success resolves the alert: the same alert with an end time that has passed.
 def alert(name, summary, start=None, end=None):
     try:
         r = subprocess.run(
@@ -170,7 +170,7 @@ def alert(name, summary, start=None, end=None):
              "--alertmanager.url=http://localhost:9093", "alert", "add", "alertname=LindsAnsibleDeployFailed",
              "severity=warning", f"entry={name}",
              f"--annotation=summary=LINDS-Ansible deploy of {name}: {summary[:450]}",
-             f"--start={start or now_utc()}", f"--end={end or now_utc(420)}"],
+             f"--start={start or now_utc()}", f"--end={end or now_utc(26 * 60)}"],
             capture_output=True, text=True)
         ok = r.returncode == 0
     except OSError:
