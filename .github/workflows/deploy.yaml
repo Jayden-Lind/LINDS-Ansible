@@ -7,10 +7,15 @@ name: Deploy
 on:
   push:
     branches: [main]
-  # For a pull request, the workflow of main runs, not the one of the pull
-  # request. The job checks out no code and uses no value from the pull
-  # request, so a pull request cannot change what runs.
-  pull_request_target:
+  # A pull request starts the workflow CI, and the start of CI starts this
+  # workflow. The file of main runs, not the one of the pull request. The job
+  # checks out no code and uses no value of the pull request in a command, so
+  # a pull request cannot change what runs.
+  # GitHub blocks the event pull_request_target on a public repository.
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+    branches-ignore: [main]
   workflow_dispatch:
 
 permissions: {}
@@ -19,7 +24,10 @@ jobs:
   start:
     name: Start a run of LINDS-Deploy
     # Not for a pull request from a fork.
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event_name != 'workflow_run' || (
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository )
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Only main can use the environment, so only a workflow of main can read
