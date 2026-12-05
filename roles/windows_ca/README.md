@@ -35,6 +35,10 @@ The role has no main task file. Use one of its task files:
 | `windows_ca_templates` | `[]` | The templates that the CA issues. Empty: no change. Set in `host_vars`. |
 | `windows_ca_state_subdir` | empty | Empty: the state of the CA is `windows-state/ca`. A name: the state is `windows-state/ca/<name>`. Give each CA after the first one a name. |
 | `windows_state_dir` | `windows-state` | The state directory. |
+| `windows_ca_state_dir` | `<windows_state_dir>/ca`, with `windows_ca_state_subdir` if it is set | The state directory of the CA. The role makes this value. |
+| `windows_ca_enrollment_service` | The object of `windows_ca_name` in the configuration partition | The distinguished name of the enrollment service of the CA. The role makes this value. |
+| `windows_ca_backup_password` | empty | The password of the CA backup. `playbooks/windows/ca-backup.yml` sets it. |
+| `windows_ca_backup_work` | empty | The work folder of the CA backup. `playbooks/windows/ca-backup.yml` sets it. |
 
 The settings of each CA are in `inventory/host_vars/<server>/ca.yml`.
 
