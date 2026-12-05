@@ -91,6 +91,12 @@ a library, the files go out of the library. On 2026-10-25 a change moved 442
 torrents out of `Movies` and `TVShows`. The files were linked back in at their
 old paths.
 
+**NOTE:** `linds-torrent-02` uses the POSIX disk I/O of qBittorrent
+(`Session\DiskIOType=Posix` in `files/qBittorrent_linds.conf`), not
+memory-mapped files. With memory-mapped files on the NFS share, the service
+used all the memory of the VM (8 GiB) and stopped with a segmentation fault.
+`jd-torrent-01` has 16 GiB and uses memory-mapped files.
+
 **NOTE:** If qBittorrent is stopped and systemd does not start it again, the
 deploy on merge stops for `media`, because the hosts do not agree with the
 last deploy. On the host, find the cause with
