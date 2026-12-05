@@ -39,12 +39,19 @@ $copy = 'flags', 'pKIDefaultKeySpec', 'pKIKeyUsage', 'pKIMaxIssuingDepth', 'pKIC
 $src = Get-ADObject -Identity "CN=$Source,$templates" -Properties $copy
 
 # Each template has an object identifier below the identifier of the forest,
-# and an object in the OID container that holds it.
-$forest = (Get-ADObject -Identity "CN=OID,$pki" -Properties 'msPKI-Cert-Template-OID').'msPKI-Cert-Template-OID'
-$oid = '{0}.{1}.{2}' -f $forest, (Get-Random -Minimum 1000000 -Maximum 99999999), (Get-Random -Minimum 1000000 -Maximum 99999999)
-$oidName = '{0}.{1}' -f (Get-Random -Minimum 1000000 -Maximum 99999999), ([guid]::NewGuid().ToString('N').ToUpper())
-New-ADObject -Path "CN=OID,$pki" -Name $oidName -Type 'msPKI-Enterprise-Oid' -OtherAttributes @{
-    displayName = $DisplayName; flags = 1; 'msPKI-Cert-Template-OID' = $oid
+# and an object in the OID container that holds it. If an earlier run made
+# that object and then stopped, use it again.
+$oidObject = Get-ADObject -SearchBase "CN=OID,$pki" -SearchScope OneLevel -LDAPFilter '(objectClass=msPKI-Enterprise-Oid)' -Properties displayName, flags, 'msPKI-Cert-Template-OID' |
+    Where-Object { $_.displayName -eq $DisplayName -and $_.flags -eq 1 } | Select-Object -First 1
+if ($oidObject) {
+    $oid = [string]$oidObject.'msPKI-Cert-Template-OID'
+} else {
+    $forest = (Get-ADObject -Identity "CN=OID,$pki" -Properties 'msPKI-Cert-Template-OID').'msPKI-Cert-Template-OID'
+    $oid = '{0}.{1}.{2}' -f $forest, [int](Get-Random -Minimum 1000000 -Maximum 99999999), [int](Get-Random -Minimum 1000000 -Maximum 99999999)
+    $oidName = '{0}.{1}' -f [int](Get-Random -Minimum 1000000 -Maximum 99999999), ([guid]::NewGuid().ToString('N').ToUpper())
+    New-ADObject -Path "CN=OID,$pki" -Name $oidName -Type 'msPKI-Enterprise-Oid' -OtherAttributes @{
+        displayName = $DisplayName; flags = 1; 'msPKI-Cert-Template-OID' = $oid
+    }
 }
 
 # Schema version 2: the template is not one of the templates of Windows.
@@ -53,12 +60,15 @@ $attributes = @{
     'msPKI-Template-Schema-Version' = 2; 'msPKI-Template-Minor-Revision' = 0
     'msPKI-Minimal-Key-Size' = $MinimumKeySize; 'msPKI-Cert-Template-OID' = $oid
 }
+# New-ADObject takes plain values of the type of the attribute. It refuses a
+# value that came through a pipeline, so each value gets a cast.
 foreach ($a in $copy) {
     $v = $src.$a
     if ($null -eq $v) { continue }
-    if ($v -is [byte[]]) { $attributes[$a] = $v; continue }
-    $items = @($v | ForEach-Object { $_ })
-    if ($items.Count -eq 1) { $attributes[$a] = $items[0] } elseif ($items.Count -gt 1) { $attributes[$a] = [object[]]$items }
+    if ($v -is [byte[]]) { $attributes[$a] = [byte[]]$v; continue }
+    if ($v -is [int]) { $attributes[$a] = [int]$v; continue }
+    $items = [string[]]@($v)
+    if ($items.Count -eq 1) { $attributes[$a] = $items[0] } elseif ($items.Count -gt 1) { $attributes[$a] = $items }
 }
 # A template of schema version 2 gives its usages as application policies.
 # A template of Windows of version 1 has only the extended key usages.
