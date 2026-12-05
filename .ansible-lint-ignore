@@ -1,0 +1,6 @@
+# Findings that ansible-lint must not report, one file and one rule on a line.
+
+# To check the arguments of a module, ansible-lint runs it. The modules of
+# arensb.truenas then look for the middleware client of TrueNAS (midclt),
+# and that is only on a TrueNAS host.
+roles/truenas/tasks/main.yml args[module]
