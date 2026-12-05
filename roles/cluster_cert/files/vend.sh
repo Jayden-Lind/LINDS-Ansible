@@ -30,7 +30,7 @@ RENEW_SECS=$(( RENEW_DAYS * 86400 ))
 
 # Is the certificate already good? Keeps re-runs from re-issuing needlessly.
 if [ -n "$ENDPOINT" ]; then
-  served=$(echo | timeout 15 openssl s_client -connect "$ENDPOINT" -servername "${CN}" 2>/dev/null </dev/null || true)
+  served=$(timeout 15 openssl s_client -connect "$ENDPOINT" -servername "${CN}" 2>/dev/null </dev/null || true)
   if [ -n "$served" ]; then
     leaf=$(printf '%s' "$served" | openssl x509 2>/dev/null || true)
     if [ -n "$leaf" ] \

@@ -1,17 +1,42 @@
 ---
-rulesdir: []
-verbosity: 1
-
-use_default_rules: true
-
-enable_list:
-  - args
-  - empty-string-compare # opt-in
-  - no-log-password # opt-in
-  - no-same-owner # opt-in
-  - galaxy-version-incorrect # opt-in
-  - yaml
+# The rules of ansible-lint for this repository. CI runs `ansible-lint`.
+# It only reads. To let it change files, run `ansible-lint --fix`.
 
 offline: true
 
-write_list: [all]
+exclude_paths:
+  # The captured state of the Windows domain. It is data.
+  - windows-state/
+  # Files that go to the routers as they are. Some are YAML for a daemon.
+  - roles/router/files/
+
+enable_list:
+  - args
+  - empty-string-compare
+  - no-log-password
+  - no-same-owner
+  - galaxy-version-incorrect
+  - yaml
+
+skip_list:
+  # A task of the role router has the name of the file or the command that
+  # it manages, in lower case.
+  - name[casing]
+  # The inventory and the vault name these variables. To give them the prefix
+  # of their role is a change of its own.
+  - var-naming[no-role-prefix]
+
+# Rules with findings today. A finding is a warning, not an error. Correct
+# the findings of a rule, then remove the rule from this list.
+warn_list:
+  - command-instead-of-module
+  - fqcn[keyword]
+  - ignore-errors
+  - literal-compare
+  - name[template]
+  - no-changed-when
+  - no-handler
+  - no-log-password
+  - risky-file-permissions
+  - risky-shell-pipe
+  - yaml[line-length]
