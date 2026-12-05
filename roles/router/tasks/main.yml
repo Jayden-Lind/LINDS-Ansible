@@ -1,22 +1,17 @@
 ---
-# Debian 13 router. Ordering matters in four places:
-#   * packages -> system -> network: sysctls reference conntrack modules,
-#     networkd rename needs the .link files before anything binds to a name.
-#   * network before everything that binds an address (with
-#     ConfigureWithoutCarrier the addresses exist even with the links down).
-#   * firewall before wireguard: a tunnel starts handshaking the moment its
-#     netdev exists, by whatever default route there is. On a router still
-#     being built that is the management NIC, through the router it will
-#     replace, and the VPN provider would see a second peer with the same
-#     key. The ruleset is what keeps those packets to the WAN, so it is
-#     loaded first (and at boot nftables.service precedes networkd).
-#   * ipsec before routing: BGP peers over ipsec0, which strongSwan drives.
-# validate.yml runs the daemons' own config checkers last and fails the play
-# on any failed unit, so a green run means a box that would route.
+# The Debian 13 router. The order matters in four places:
+#   * packages, then system, then network: the sysctls need the conntrack
+#     modules, and the .link files must exist before a name is used.
+#   * network before all that binds an address.
+#   * firewall before wireguard. WARNING: A tunnel starts its handshake when
+#     its netdev exists. On a router that is not in service yet, the ruleset
+#     keeps those packets off the management NIC.
+#   * ipsec before routing: BGP peers over ipsec0.
+# validate.yml runs the config checks of the daemons last, and fails the play
+# if a unit failed.
 #
-# Each area carries a tag of the same name, so one area can be pushed on its
-# own (`--tags firewall`); validate.yml is tagged `always` and runs after any
-# of them. No file depends on a fact registered in another one.
+# Each area has a tag with the same name (`--tags firewall`). validate.yml has
+# the tag `always`.
 
 # Every per-site file is addressed as files/<router_site>/..., with no
 # fallback to another site's copy, so a site that lacks a file fails at that

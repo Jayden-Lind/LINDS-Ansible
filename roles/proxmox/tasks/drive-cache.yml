@@ -1,26 +1,15 @@
 ---
-# Drive write cache (/etc/udev/rules.d/61-drive-write-cache.rules).
+# The drive write cache (/etc/udev/rules.d/61-drive-write-cache.rules).
 #
-# Every data drive on jd-proxmox-02 sits behind an Adaptec ASR-81605ZQ. When a
-# command to a drive is aborted, the controller turns that drive's write cache
-# off and it stays off across reboots: the aborts of 2025-08-24/25 hit three
-# 870 EVOs, which then ran without one for a year. By 2026-10 six of the eight
-# pool SSDs had none (the two HP VK0600s ship that way).
+# The Adaptec controller of jd-proxmox-02 turns the write cache of a drive off
+# after a command abort, and the drive stays that way. Without the cache, an
+# SSD with no power-loss protection is about 15 times slower at writes.
 #
-# Without it an SSD that has no power-loss protection commits every write to
-# flash before acknowledging it. Measured on identical raidz members: 3.0 ms
-# per write with the cache off against 0.2 ms with it on, and 4.3 ms on the
-# 2 TB 870 EVO in the VM pool, which every write to that pool waits for.
+# The rule sets cache_type of sd to "write back": the drive caches, and the
+# kernel sends flushes. The rule runs at each add or change event.
 #
-# The rule sets sd's cache_type back to "write back", which turns the cache on
-# in the drive and tells the kernel to send flushes. ZFS issues one after every
-# ZIL commit and txg, so this is the ordinary, safe way to run a SATA drive.
-# Do not use hdparm -W1 instead: the drive then caches without the kernel
-# knowing, and no flush is ever sent.
-#
-# The controller reports the caching mode page as not saveable, so do not
-# count on the card remembering the setting. The rule acts on every add or
-# change event, which covers boot and a drive that is re-added.
+# WARNING: Do not use hdparm -W1. The drive then caches and the kernel sends
+# no flush.
 
 - name: Install drive write-cache udev rule
   ansible.builtin.copy:
@@ -36,20 +25,15 @@
 # No cache flushes for the drives in proxmox_drive_no_flush
 # (/etc/udev/rules.d/62-drive-no-flush.rules).
 #
-# The VM pool is raidz1 of one Samsung 870 EVO 2TB without power-loss
-# protection and two VK0600s that flush in 0.17 ms. With flushes, each ZFS
-# sync write waits about 2.7 ms for the 870 EVO. Without flushes to the 870
-# EVO only, a sync write takes about 0.34 ms.
+# The VM pool has one 870 EVO with no power-loss protection, and each sync
+# write waited for its flush. ZFS still acknowledges a sync write only when
+# it is on all three drives and flushed on the other two.
 #
-# ZFS acknowledges a sync write when it is on all three drives and flushed on
-# the two VK0600s. If the host stops, the drives keep power and the 870 EVO
-# writes its cache. If power fails, the 870 EVO can lose its cache. ZFS finds
-# those blocks by checksum and rebuilds them from the other two members, as
-# for one bad drive. Until a read or a scrub repairs them, those blocks have
-# no spare copy.
+# NOTE: If power fails, the 870 EVO can lose its cache. ZFS rebuilds those
+# blocks from the other two members at a read or a scrub.
 #
-# Rule 62 runs after rule 61 in each event. Rule 61 sees "write through" on
-# these drives and sets the drive cache to "write back", which keeps it on.
+# Rule 62 runs after rule 61 in each event, and rule 61 keeps the drive cache
+# on.
 - name: Install drive no-flush udev rule
   ansible.builtin.template:
     src: 62-drive-no-flush.rules.j2

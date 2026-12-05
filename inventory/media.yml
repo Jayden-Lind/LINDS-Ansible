@@ -31,17 +31,14 @@ torrent:
         # every NFS client to its media user anyway (inventory/nas.yml),
         # so this is about the host, not file ownership.
         torrent_user: qbittorrent
-        # Downloads go to downloads/<category>. Plex does not scan that
-        # folder: its libraries are Movies, TVShows and torrent (Sonarr keeps
-        # series in torrent). Radarr and Sonarr mount the whole share at
-        # /mnt/nas, as this host does, and hardlink what they import.
-        # A change here moves the data of every torrent in the category when
-        # qBittorrent starts again (automatic torrent management).
-        # legacy: old torrents whose files Radarr and Sonarr did not import
-        # (spare copies and other releases of a title, moved here on
-        # 2026-10-25). Radarr and Sonarr do not watch this category, so they
-        # never try to import these over the files they manage. qbit_manage
-        # (LINDS-Kubernetes) removes them once no library file links to them.
+        # Downloads go to downloads/<category>. Plex does not scan that folder.
+        # Radarr and Sonarr mount the whole share at /mnt/nas, as this host does,
+        # and hardlink what they import.
+        # CAUTION: A change here moves the data of each torrent in the category
+        # when qBittorrent starts again.
+        # legacy: old torrents that Radarr and Sonarr did not import. They do not
+        # watch this category. qbit_manage (LINDS-Kubernetes) removes a torrent
+        # when no library file links to it.
         torrent_categories:
           legacy:
             save_path: /mnt/nas/downloads/legacy

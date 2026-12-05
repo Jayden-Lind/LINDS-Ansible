@@ -28,9 +28,6 @@ windows_logs_channels:
   # - 4769 with an RC4 or DES ticket (0x17, 0x18, 0x1, 0x3): Kerberoasting.
   # - 4662 with access mask 0x100 (an extended right used on a directory
   #   object). The replication rights are among them: DCSync.
-  # Measured on 2026-11-21 over each log (32 to 41 days): no 4768 or 4769 of
-  # these kinds; 4662 about 25 a day on jd-dc-01 (its own replication),
-  # 1 on linds-dc, 57 on linds-dc2.
   - name: Security
     query: >-
       *[System[band(Keywords,4503599627370496) or EventID=1102 or

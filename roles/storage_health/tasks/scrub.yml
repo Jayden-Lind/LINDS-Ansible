@@ -1,16 +1,11 @@
 ---
-# OpenZFS ships zfs-scrub-weekly@<pool>.timer and zfs-scrub-monthly@<pool>.timer.
-# Each pool gets the timer that its `scrub` value names. The drop-in sets when
-# the timer starts.
+# OpenZFS has zfs-scrub-weekly@<pool>.timer and zfs-scrub-monthly@<pool>.timer.
+# Each pool gets the timer that its `scrub` value names. The drop-in sets the
+# start time.
 #
-# Weekly pools: for a pool that is quick to read and built on drives worth
-# watching, a month is a long time for a block to sit unread. The monthly cron
-# job of Debian is left alone and still covers these pools too. One extra scrub
-# a month is cheap, and it is what remains if a timer here is ever disabled.
-#
-# Monthly pools: the timer replaces the cron job of Debian, which starts at
-# 00:24. The last task tells the cron job to skip these pools. Without it, the
-# cron job starts the scrub first and the timer only waits for that scrub.
+# Weekly pools: the monthly cron job of Debian also covers them.
+# Monthly pools: the timer replaces the cron job of Debian. The last task
+# tells the cron job to skip these pools.
 - name: Create the drop-in directory for each scrub timer
   ansible.builtin.file:
     path: "/etc/systemd/system/zfs-scrub-{{ item.scrub }}@{{ item.name }}.timer.d"

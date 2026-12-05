@@ -1,19 +1,14 @@
 ---
-# The controller patrols its own arrays: patrol read for the disk arrays, and a
-# consistency check for the SSD mirror, which patrol read skips. Both are set
-# on the controller and kept in its NVRAM, so there is no file to manage. These
-# tasks compare what the controller reports with storage_health_raid_patrol and
-# stop the play if they differ.
+# The controller patrols its arrays: patrol read for the disk arrays, and a
+# consistency check for the SSD mirror. The settings are in the NVRAM of the
+# controller. These tasks compare what the controller reports with
+# storage_health_raid_patrol, and stop the play if they differ.
 #
-# They do not set anything. The commands are one line each and README.md has
-# them, but the controller accepts a wrong one without complaint, an exclusion
-# list given to it replaces the one it had, and a start time is in the
-# controller's clock, which is UTC on this one. That is a change to make by
-# hand, looking at the result.
+# NOTE: The tasks set nothing. Change the controller by hand (README.md): it
+# accepts a wrong command, and its clock is UTC.
 #
-# Between runs the same thing is watched from Prometheus: the exporter reports
-# for every virtual disk whether either patrol covers it, and
-# StorageRaidNotPatrolled fires for one that neither does.
+# The exporter reports for each virtual disk if a patrol covers it, and
+# StorageRaidNotPatrolled fires if none does.
 - name: Read the controller's patrol read settings
   ansible.builtin.command:
     argv:

@@ -1,17 +1,13 @@
 ---
-# Runs on a domain controller that is staying, in the same site as the one
-# being retired, before the demotion.
+# Runs on a domain controller that stays, in the site of the one that is
+# retired, before the demotion.
 #
 # Replication between two sites goes through one domain controller at each
-# end, chosen by the topology generator. If that is the server being retired,
-# the other site loses its only partner the moment it is demoted, cannot hear
-# that it was demoted, and by default waits two hours before trying another.
-# Everything after the demotion needs the sites to agree within minutes.
-#
-# So the surviving domain controller is made the site's preferred bridgehead,
-# the topology is recalculated everywhere, and nothing goes on until
-# replication has been seen to work through it in both directions.
-# bridgehead-release.yml takes the preference away again afterwards.
+# end. If that is the server that is retired, the other site loses its
+# partner for two hours. So these tasks make the domain controller that stays
+# the preferred bridgehead of the site, and wait until replication works
+# through it in both directions. bridgehead-release.yml removes the
+# preference again.
 
 - name: Move replication between the sites onto this domain controller
   ansible.windows.win_powershell:
