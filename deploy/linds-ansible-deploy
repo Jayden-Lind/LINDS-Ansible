@@ -332,6 +332,11 @@ def run_playbook(env, tree, entry, sha, check, extra_env, tag=""):
     return Result(s["changed"], "", logfile)
 
 
+def host_names(hosts):
+    """For example: "jd-torrent-01, linds-torrent-02"."""
+    return ", ".join(sorted(h.removesuffix(".linds.com.au") for h in hosts))
+
+
 def tasks_text(changed, limit=3):
     """For example: "2 tasks (router : dns config, router : restart dns)"."""
     names = list(dict.fromkeys(c["task"] for c in changed))
@@ -498,21 +503,20 @@ def deploy_entry(env, entry, sha, base, hosts, needs_kerberos, dry_run):
     Raises Stop when it does not apply."""
     extra = kerberos() if needs_kerberos else {}
     tree = DRY_RUN if dry_run else REPO
-    names = ", ".join(sorted(h.removesuffix(".linds.com.au") for h in hosts))
-
     log(f"{entry.name}: check of {short(sha)} ({entry.spec})")
     now = run_playbook(env, tree, entry, sha, True, extra)
     if now.problem:
         raise Stop(f"the check of {short(sha)} failed: {now.problem}")
     if not now.changed:
-        return f"No change on {names} at {short(sha)}"
+        return f"No change on {host_names(hosts)} at {short(sha)}"
     log(f"{entry.name}: the check shows changes in {tasks_text(now.changed, 10)}")
 
     reboot = [c for c in now.changed if c["action"] in REBOOTS]
     if reboot:
         raise Stop(f"the change reboots {reboot[0]['host']} ({reboot[0]['task']}); apply it by hand")
     if not base or not is_commit(base):
-        raise Stop(f"the check shows changes in {tasks_text(now.changed)} on {names}, and there is no "
+        where = host_names({c["host"] for c in now.changed})
+        raise Stop(f"the check shows changes in {tasks_text(now.changed)} on {where}, and there is no "
                    "earlier deploy to compare with; apply by hand")
 
     # Do the hosts still match the commit that the deploy applied last? If not,
@@ -525,7 +529,9 @@ def deploy_entry(env, entry, sha, base, hosts, needs_kerberos, dry_run):
     if before.problem:
         raise Stop(f"the check of {short(base)} failed: {before.problem}")
     if before.changed:
-        raise Stop(f"changes on {names} that are not in {short(base)}, in {tasks_text(before.changed)}; "
+        # Name only the hosts that are different, not all hosts of the entry.
+        where = host_names({c["host"] for c in before.changed})
+        raise Stop(f"changes on {where} that are not in {short(base)}, in {tasks_text(before.changed)}; "
                    "apply by hand")
 
     if dry_run:
@@ -728,7 +734,7 @@ def preview_pull(n, head, target, main_sha, before, rerun):
                 continue
             log(f"#{n} {entry.name}: check of {short(target)} ({entry.spec})")
             res = preview_entry(env, entry, n, target, "windows" in host_groups)
-            res["hosts"] = ", ".join(sorted(h.removesuffix(".linds.com.au") for h in hosts))
+            res["hosts"] = host_names(hosts)
         except Stop as e:
             res = {"state": "error", "text": f"The check failed: {e}", "hosts": ""}
         log(f"#{n} {entry.name}: {res['text']}")
