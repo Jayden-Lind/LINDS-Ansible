@@ -246,9 +246,11 @@ The commands are in `~/.local/state/linds-ansible-deploy/repo/deploy/`.
 - **"differ from ..., and there is no earlier deploy"**: the hosts did not
   match `main` when the deploy saw the entry first. Apply the playbook by
   hand, then run `--retry`.
-- **"have changes that are not in ..."**: a person changed the hosts outside
-  the repository. Merge that change, or apply `main` by hand. Then run
-  `--retry`.
+- **"have changes that are not in ..."**: the hosts in the message do not
+  agree with the last deploy. Usually a person changed them outside the
+  repository: merge that change, or apply `main` by hand. A service that
+  stopped by itself gives the same message for its start task: find the
+  cause, then start the service. Then run `--retry`.
 - **"the change reboots ..."**: apply the playbook by hand at a good time.
   Then run `--retry`.
 - **"no Kerberos ticket"**: the keytab is not there. Make it again (see

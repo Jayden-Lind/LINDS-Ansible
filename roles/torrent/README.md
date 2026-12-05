@@ -27,9 +27,12 @@ traffic.
 7. Sets the NFS client RPC slot count in `/etc/modprobe.d/sunrpc.conf`. If the
    `sunrpc` module is loaded, it also sets the running value.
 8. Stops and disables the old unit `qbittorrent.service` if it exists, and
-   `qbittorrent-nox@root.service` if `torrent_user` is not `root`. Then it
-   enables and starts `torrent_service_name`. It does not restart a running
-   service.
+   `qbittorrent-nox@root.service` if `torrent_user` is not `root`.
+9. Installs `/etc/systemd/system/qbittorrent-nox@.service.d/restart.conf`, so
+   that systemd starts qBittorrent again 30 seconds after a crash. After five
+   crashes in ten minutes, systemd stops trying.
+10. Enables and starts `torrent_service_name`. It does not restart a running
+    service.
 
 ## Requirements
 
@@ -87,6 +90,12 @@ the role changes the file while qBittorrent is stopped. If the old folder is
 a library, the files go out of the library. On 2026-10-25 a change moved 442
 torrents out of `Movies` and `TVShows`. The files were linked back in at their
 old paths.
+
+**NOTE:** If qBittorrent is stopped and systemd does not start it again, the
+deploy on merge stops for `media`, because the hosts do not agree with the
+last deploy. On the host, find the cause with
+`journalctl -u <torrent_service_name>` and start the service. Then run
+`linds-ansible-deploy --retry --only media` on `jd-jump-01`.
 
 **NOTE:** qBittorrent keeps its list of tags in its configuration file
 (`Session\Tags`). qbit_manage and the `in-library` tag change that list. The
