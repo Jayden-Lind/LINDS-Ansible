@@ -196,7 +196,7 @@ windows_gpo_definitions:
     # System Extension (4697, a new service), Process Creation (4688), DPAPI
     # Activity (4692, an export of the DPAPI backup key) and Sensitive
     # Privilege Use. The attack alerts in LINDS-Kubernetes
-    # (base/monitoring/windows-security-alerts.yaml) read Kerberos 4768 and
+    # (monitoring/core/windows-security-alerts.yaml) read Kerberos 4768 and
     # 4769 and Directory Service Access 4662: keep these on.
     audit_policy:
       - { subcategory: System Integrity, guid: '{0CCE9212-69AE-11D9-BED3-505054503030}', setting: success_and_failure }
