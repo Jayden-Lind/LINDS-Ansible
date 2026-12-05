@@ -24,8 +24,9 @@ the file on an iPhone, an iPad or a Mac to use the remote access at JD
 - It writes the file. It does not connect to the router and changes nothing
   there.
 - The values come from the role `router`: the server name and the profile
-  name in `defaults/main.yml`, the CA certificate in `files/linds-ca.cer`,
-  and the key `ipsec_mobile_ppk` in the vault.
+  name in `defaults/main.yml`, the CA certificates in
+  `router_vpn_profile_cas` (`linds-CA` and `linds-CA-G2`), and the key
+  `ipsec_mobile_ppk` in the vault.
 
 ## Safety
 
