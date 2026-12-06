@@ -4,7 +4,10 @@
    Apple's device-management reference, payload com.apple.vpn.managed. The
    UUIDs do not change: a device that installs a newer copy replaces
    the older copy. The profile has no account name and no password: the
-   device asks for them when a person installs the profile. #}
+   device asks for them when a person installs the profile.
+   ServerCertificateIssuerCommonName makes the device ask the server for a
+   certificate from that CA. CertificateType is the type of the key of that
+   certificate: without it, the device accepts only an RSA key. #}
 <plist version="1.0">
 <dict>
     <key>PayloadDisplayName</key>
@@ -66,6 +69,10 @@
                 <string>None</string>
                 <key>ExtendedAuthEnabled</key>
                 <integer>1</integer>
+                <key>ServerCertificateIssuerCommonName</key>
+                <string>{{ router_vpn_profile_server_ca }}</string>
+                <key>CertificateType</key>
+                <string>{{ router_vpn_profile_certificate_type }}</string>
                 <key>IKESecurityAssociationParameters</key>
                 <dict>
                     <key>EncryptionAlgorithm</key>

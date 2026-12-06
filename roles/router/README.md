@@ -1325,7 +1325,9 @@ connection. Each person still logs in with their own account.
 ### Make the VPN profile
 
 The profile is for iOS 18, macOS 15, or later. It has the CA certificates
-`linds-CA` and `linds-CA-G2` (`router_vpn_profile_cas`),
+`linds-CA` and `linds-CA-G2` (`router_vpn_profile_cas`), the CA and the key
+type of the server certificate that the device asks for (`linds-CA-G2`,
+ECDSA P-384),
 the server name, the proposal (AES-256-GCM, SHA-384, group 20) and the key.
 It has no account name and no password.
 
@@ -1372,6 +1374,8 @@ shows what is loaded and when it expires.
 | `x509ca/LINDS-CA.pem` | `files/linds-ca.cer` (vault-encrypted file) | `CN=linds-CA` | both connections verify peers against it; every host trusts it via `roles/common` | 2029-12-01 |
 | `x509/IPSEC.pem` + `private/IPSEC.pem` | `pub_key`, `priv_key` | `C=AU, ST=Victoria, L=Langwarrin, O=LINDS-IPSEC, CN=LINDS-IPSEC` | `LINDS` site-to-site. **One cert, both ends**: both routers take it from the same vault values | 2053-08-26 |
 | `x509/ipsec_remote.pem` + `private/ipsec_remote.pem` | `ipsec_remote_pub`, `ipsec_remote_priv` | `CN=jd-pfsense.linds.com.au`, SAN `jd-pfsense.linds.com.au`, `thezneaks.duckdns.org` | `LINDS_MOBILE` road warriors | **2027-08-21** |
+| `x509ca/LINDS-CA-G2.pem` | `windows-state/ca/linds-CA-G2/linds-CA-G2.cer` | `CN=linds-CA-G2` | `jd-router-01` only: charon needs it to select `ipsec_remote_g2` | 2036-11-22 |
+| `x509/ipsec_remote_g2.pem` + `private/ipsec_remote_g2.pem` | `ipsec_remote_g2_pub`, `ipsec_remote_g2_priv` | `CN=jd-pfsense.linds.com.au`, SAN `jd-pfsense.linds.com.au`, ECDSA P-384, from `linds-CA-G2` | `LINDS_MOBILE` road warriors with the VPN profile | **2028-12-04** |
 
 The vault values are VyOS PKI blobs (bare base64 DER, one line). `to_pem`
 also accepts PEM verbatim, so either shape works in the vault.
@@ -1410,6 +1414,39 @@ its own subject):
    `swanctl --terminate --ike LINDS` then `swanctl --initiate --child LINDS`.
 6. Check: `swanctl --list-certs` shows the new serial and `not after`, a
    phone connects, `journalctl -u strongswan --since -10min` is quiet.
+
+**The two certificates of the remote access.** `LINDS_MOBILE` has two server
+certificates with the same name. charon uses the certificate from the CA
+that the device asks for. A device with the VPN profile asks for
+`linds-CA-G2` and gets `ipsec_remote_g2` (ECDSA P-384). A device that asks
+for `linds-CA`, or for no CA, gets `ipsec_remote` (RSA), the first in the
+list. Each person logs in with an account name and a password
+(EAP-MSCHAPv2) with each certificate.
+
+**Rotating `ipsec_remote_g2`.** `linds-CA-G2` issues it with the template
+`WebServerEC` (`inventory/host_vars/jd-dc-01.linds.com.au/ca.yml`). You need
+a Kerberos ticket of an administrator of the domain.
+
+1. Make the key and the request:
+
+       openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out ipsec_remote_g2.key
+       openssl req -new -key ipsec_remote_g2.key -sha384 -out ipsec_remote_g2.csr \
+         -subj '/C=AU/ST=VIC/L=Moorabbin/O=LINDS/CN=jd-pfsense.linds.com.au' \
+         -addext 'subjectAltName=DNS:jd-pfsense.linds.com.au'
+
+2. Copy the request to `jd-dc-01` and submit it there:
+   `certreq -q -f -submit -config "JD-DC-01.linds.com.au\linds-CA-G2" -attrib "CertificateTemplate:WebServerEC" ipsec_remote_g2.csr ipsec_remote_g2.cer`
+3. Copy `ipsec_remote_g2.cer` back. Make sure that
+   `openssl verify -CAfile windows-state/ca/linds-CA-G2/linds-CA-G2.cer ipsec_remote_g2.cer`
+   says OK.
+4. Put the two values into the vault:
+
+       openssl x509 -in ipsec_remote_g2.cer -outform DER | base64 -w0   # -> ipsec_remote_g2_pub
+       openssl pkey -in ipsec_remote_g2.key -outform DER | base64 -w0   # -> ipsec_remote_g2_priv
+
+5. Run `ansible-playbook playbooks/router.yml --limit jd-router-01 --tags ipsec`.
+6. Remove the key file. The devices keep their profile: it names the CA,
+   not the certificate.
 
 **Site-to-site specifics.** `remote.id` on both ends pins the DN, so the
 subject must not change. Authentication is "signed by LINDS-CA with that DN",
