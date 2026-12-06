@@ -21,8 +21,9 @@ For a new commit on `main`, the deploy does these steps for each entry in
    it records the commit and goes to the next entry.
 3. If the check shows that a task would reboot a host, it stops.
 4. It runs the check again, from the commit that it applied last. If this
-   check shows a change, a person changed the hosts outside the repository.
-   The deploy stops, so that it does not undo that change.
+   check shows a change, the hosts do not agree with the last deploy: a
+   person changed them outside the repository, or a service stopped. The
+   deploy stops, so that it does not undo a change of a person.
 5. It applies the playbook.
 
 After each entry, it sets the commit status `deploy/<name>` on GitHub. If an
@@ -140,8 +141,8 @@ of the environment `deploy`, which only the branch `main` can use. The
 workflow of LINDS-Deploy always deploys `main`. The SSH keys, the vault
 password and the keytab stay on `jd-jump-01`. See the README of LINDS-Deploy.
 
-Each six hours, LINDS-Deploy starts a run by itself. That run does a deploy
-that an earlier run did not do.
+LINDS-Deploy also starts a run by itself a few times each day. That run does
+a deploy that an earlier run did not do. GitHub can start it some hours late.
 
 ## Previews of pull requests
 
@@ -236,6 +237,7 @@ The commands are in `~/.local/state/linds-ansible-deploy/repo/deploy/`.
 | `seen.json` | The last commit of `main` that the deploy did |
 | `deployed.json` | For each entry: the commit that its hosts match |
 | `failed.json` | For each entry that stopped or failed: the commit and why |
+| `lock` | The lock that the deploy and the previews share |
 | `paused` | If it exists, the deploy does nothing |
 | `paused.<name>` | If it exists, the deploy does not apply that entry |
 | `windows.keytab` | The keytab of `svc-ansible-deploy` for the Windows playbooks. See [Windows](#windows). |

@@ -33,9 +33,10 @@ timer. A run does these steps:
 
 The script writes metrics to
 `/run/node-exporter-textfile/backblaze.prom`. node_exporter serves them with
-the storage health metrics (role `storage_health`). The alert
-`BackblazeRunOverdue` is in LINDS-Kubernetes,
-`base/monitoring/proxmox-storage-health.yaml`.
+the storage health metrics (role `storage_health`). The alerts
+`StorageBackblazeRunOverdue`, `StorageBackblazeRunNotReported` and
+`StorageBackblazeNotCompleting` are in LINDS-Kubernetes,
+`monitoring/core/proxmox-storage-health.yaml`.
 
 ## Requirements
 

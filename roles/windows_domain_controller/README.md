@@ -44,6 +44,7 @@ answers with a certificate from the domain CA.
 | `windows_dc_rid_pool_timeout` | `900` | Seconds to wait for the RID pool. |
 | `windows_dc_require_ldaps` | `true` | Wait for LDAPS. Set `false` in a domain without an enterprise CA. |
 | `windows_dc_ldaps_timeout` | `600` | Seconds to wait for LDAPS. |
+| `windows_dc_dns_zone_transfers` | `[]` | Who can transfer a zone from this DNS server: a list of `{zone, secure_secondaries}`. `secure_secondaries` is `NoTransfer`, `TransferAnyServer`, `TransferToZoneNameServer` or `TransferToSecureServers`. Empty: no change. |
 
 ## How to use it
 

@@ -42,6 +42,7 @@ policy). Edit the vault file with `ansible-vault edit`.
 | `windows_directory_password_policy` | not set | The default password policy of the domain. |
 | `windows_directory_machine_account_quota` | not set | `ms-DS-MachineAccountQuota`. |
 | `windows_directory_ds_heuristics` | not set | `dSHeuristics` of the forest. See "dSHeuristics" below. |
+| `windows_directory_base` | `DC=...` from `windows_domain` | The distinguished name of the domain. The role makes this value. |
 
 ## How to use it
 
