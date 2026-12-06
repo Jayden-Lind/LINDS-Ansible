@@ -33,6 +33,7 @@ The role has no main task file. Use one of its task files:
 | `windows_ca_validity_years` | `10` | The validity of a new CA certificate. |
 | `windows_ca_default_templates` | `true` | `false`: a new CA starts with no templates. The role writes `C:\Windows\CAPolicy.inf` for this before the setup. |
 | `windows_ca_templates` | `[]` | The templates that the CA issues. Empty: no change. Set in `host_vars`. |
+| `windows_ca_template_copies` | `[]` | Templates that are copies of templates of Windows with a different minimum key size, for elliptic curve keys. Each item: `name`, `display_name`, `source`, `minimum_key_size`. |
 | `windows_ca_state_subdir` | empty | Empty: the state of the CA is `windows-state/ca`. A name: the state is `windows-state/ca/<name>`. Give each CA after the first one a name. |
 | `windows_state_dir` | `windows-state` | The state directory. |
 | `windows_ca_state_dir` | `<windows_state_dir>/ca`, with `windows_ca_state_subdir` if it is set | The state directory of the CA. The role makes this value. |
