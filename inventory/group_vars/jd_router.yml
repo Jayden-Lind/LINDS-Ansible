@@ -77,7 +77,7 @@ router_expected_interfaces:
   - ipsec10
 
 # What else validate.yml checks or prints for this site.
-router_ipsec_connections: [LINDS, LINDS_MOBILE]
+router_ipsec_connections: [LINDS, LINDS_MOBILE, LINDS_MOBILE_PQ]
 router_routing_tables:
   - {id: 1002, name: lan0.99}
   - {id: 90, name: wg10}

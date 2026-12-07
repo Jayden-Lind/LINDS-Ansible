@@ -3,7 +3,7 @@
 The playbook makes the VPN profile for Apple devices: one file,
 `~/linds-vpn.mobileconfig`, on the computer that runs it. A person installs
 the file on an iPhone, an iPad or a Mac to use the remote access at JD
-(`LINDS_MOBILE` on `jd-router-01`).
+(`LINDS_MOBILE_PQ` on `jd-router-01`).
 
 ## Before you start
 
