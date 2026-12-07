@@ -14,7 +14,7 @@
       lookup('ansible.builtin.file', router_site ~ '/etc/swanctl/swanctl.conf')
       is search('ppk_id = ' ~ router_ipsec_mobile_ppk_id ~ '\n')
     fail_msg: >-
-      The ppk_id of LINDS_MOBILE in swanctl.conf is not
+      The ppk_id of LINDS_MOBILE_PQ in swanctl.conf is not
       router_ipsec_mobile_ppk_id.
 
 # The file holds the preshared key: only the owner can read it.

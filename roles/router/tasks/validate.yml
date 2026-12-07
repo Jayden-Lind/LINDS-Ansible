@@ -55,6 +55,13 @@
   check_mode: false
   when: router_suricata | bool
 
+# The checks above read the files. The checks below read the state of the
+# daemons. A daemon gets a changed file only when its handler runs, so the
+# handlers run here. Without this, a run that adds a connection to
+# swanctl.conf fails the next check, because charon does not have it yet.
+- name: Reload or restart the daemons that have a changed file
+  ansible.builtin.meta: flush_handlers
+
 # Every connection the site's swanctl.conf defines (router_ipsec_connections).
 - name: swanctl connections loaded
   ansible.builtin.command: swanctl --list-conns

@@ -120,7 +120,7 @@ layout above), and the notes are JD's.
 | Port forwards to Kubernetes | `k8s-port-forward` (a script) | `etc/k8s-port-forward/ca.crt`, `templates/k8s-port-forward.json.j2` | Owns `table ip k8s_port_forward`; see "Port forwards" |
 | Static + BGP | FRR (`bgpd`, `staticd`), from deb.frrouting.org | `etc/frr/frr.conf` | Same dialect as VyOS's `protocols`; `systemctl reload frr` diffs |
 | Dual-WAN failover | `wan-failover` | `etc/wan-failover.json` | Per-WAN default in tables 1001/1002 for the health check (90/100 are the WireGuard tunnels'); hysteresis; carrier check; SNAT conntrack flush on switch |
-| IPsec | strongSwan (swanctl) | `etc/swanctl/swanctl.conf` | `LINDS` site-to-site over `ipsec0`, `LINDS_MOBILE` road-warrior over `ipsec10`; `encap = yes` is a line here, not a template patch |
+| IPsec | strongSwan (swanctl) | `etc/swanctl/swanctl.conf` | `LINDS` site-to-site over `ipsec0`, `LINDS_MOBILE` and `LINDS_MOBILE_PQ` road-warrior over `ipsec10`; `encap = yes` is a line here, not a template patch |
 | DHCP | Kea, from ISC's repository (services `isc-kea-dhcp4-server`, `isc-kea-dhcp-ddns-server`) | `etc/kea/` | DDNS into AD DNS: the A record of each lease, and its PTR record (see "Reverse DNS for leases") |
 | DNS forwarder | Unbound (Debian's) | `etc/unbound/unbound.conf`, `etc/default/unbound` | Upstream Quad9 over DNS over TLS; expired answers served at once and refreshed behind the client: see below |
 | NTP / LLDP / DDNS | chrony, lldpd (from its author's OBS repository), ddclient | `etc/chrony/`, `etc/default/` | The routers have no SNMP agent. Prometheus reads the exporters. |
@@ -1306,11 +1306,21 @@ Where this site's configuration is not JD's, or not what VyOS did, and why:
 
 ## Remote access: the post-quantum key and the VPN profile
 
-The connection `LINDS_MOBILE` at JD has a post-quantum preshared key (PPK,
-RFC 8784). A device that has the key mixes it into the keys of the session.
-A recording of that session cannot be decrypted later with a quantum
-computer. strongSwan 6.0.1 has no ML-KEM key exchange, and the PPK does not
-need one.
+The remote access at JD has two connections. charon uses the connection
+that has the proposal of the device.
+
+| Connection | For | Proposal | Server certificate |
+|---|---|---|---|
+| `LINDS_MOBILE_PQ` | A device with the VPN profile | AES-256-GCM, SHA-384, group 20 | `ipsec_remote_g2`: ECDSA P-384, from `linds-CA-G2` |
+| `LINDS_MOBILE` | A device with a profile made before 2026-12 | AES-256-GCM, SHA-256, group 14 | `ipsec_remote`: RSA 2048, from `linds-CA` |
+
+With each connection, a person logs in with an account name and a password
+(EAP-MSCHAPv2).
+
+`LINDS_MOBILE_PQ` has a post-quantum preshared key (PPK, RFC 8784). A device
+that has the key mixes it into the keys of the session. A recording of that
+session cannot be decrypted later with a quantum computer. strongSwan 6.0.1
+has no ML-KEM key exchange, and the PPK does not need one.
 
 | Item | Where |
 |---|---|
@@ -1339,19 +1349,22 @@ not send it by e-mail.
 
 3. On the device, open the file and install the profile in Settings.
 4. Type the account name and the password when the device asks.
-5. Connect, and run `sudo swanctl --list-sas --ike LINDS_MOBILE` on the
+5. Connect, and run `sudo swanctl --list-sas --ike LINDS_MOBILE_PQ` on the
    router. The proposal of the session must end with `/PPK`.
 
 ### When every device has the profile
 
-`ppk_required = no` lets a device with an older profile connect without the
-key, and the second proposal is for those devices.
+A device with an older profile uses the connection `LINDS_MOBILE`.
 
-1. Make sure that every session in `swanctl --list-sas --ike LINDS_MOBILE`
-   has `/PPK`. Do this for some days.
-2. In `files/jd/etc/swanctl/swanctl.conf`, set `ppk_required = yes` and
-   remove the proposal `aes256gcm128-sha256-modp2048`.
-3. Run `ansible-playbook playbooks/router.yml --limit jd-router-01 --tags ipsec`.
+1. Make sure that `swanctl --list-sas --ike LINDS_MOBILE` shows no session.
+   Do this for some days.
+2. In `files/jd/etc/swanctl/swanctl.conf`, move the settings of
+   `LINDS_MOBILE` into `LINDS_MOBILE_PQ` and remove `LINDS_MOBILE`. Keep the
+   proposal, the `ppk_id` and the certificates of `LINDS_MOBILE_PQ`, and set
+   `ppk_required = yes`.
+3. Remove `LINDS_MOBILE` from `router_ipsec_connections` in
+   `inventory/group_vars/jd_router.yml`.
+4. Run `ansible-playbook playbooks/router.yml --limit jd-router-01 --tags ipsec`.
 
 ### Change the key
 
@@ -1410,18 +1423,18 @@ its own subject):
    `swanctl --load-all --clear` so the old key is gone from charon.
 5. Established SAs keep the cert they authenticated with (rekeying does not
    re-authenticate). To put the new one to work now: road warriors
-   `swanctl --terminate --ike LINDS_MOBILE` (they reconnect); site-to-site
+   `swanctl --terminate --ike LINDS_MOBILE` and `--ike LINDS_MOBILE_PQ` (they reconnect); site-to-site
    `swanctl --terminate --ike LINDS` then `swanctl --initiate --child LINDS`.
 6. Check: `swanctl --list-certs` shows the new serial and `not after`, a
    phone connects, `journalctl -u strongswan --since -10min` is quiet.
 
-**The two certificates of the remote access.** `LINDS_MOBILE` has two server
-certificates with the same name. charon uses the certificate from the CA
-that the device asks for. A device with the VPN profile asks for
-`linds-CA-G2` and gets `ipsec_remote_g2` (ECDSA P-384). A device that asks
-for `linds-CA`, or for no CA, gets `ipsec_remote` (RSA), the first in the
-list. Each person logs in with an account name and a password
-(EAP-MSCHAPv2) with each certificate.
+**The two certificates of the remote access.** Each connection has its own:
+`LINDS_MOBILE_PQ` has `ipsec_remote_g2` (ECDSA P-384), and `LINDS_MOBILE`
+has `ipsec_remote` (RSA). The proposal of the device decides the connection.
+An Apple device with the VPN profile sends no certificate request, so charon
+cannot select the certificate from the CA that the device trusts.
+`LINDS_MOBILE_PQ` also has `ipsec_remote` as its second certificate, for a
+device that asks for `linds-CA`.
 
 **Rotating `ipsec_remote_g2`.** `linds-CA-G2` issues it with the template
 `WebServerEC` (`inventory/host_vars/jd-dc-01.linds.com.au/ca.yml`). You need
@@ -1580,7 +1593,7 @@ The "commit" is `ansible-playbook playbooks/router.yml`.
 | `show ip bgp neighbors X advertised-routes` | `vtysh -c 'show ip bgp neighbors X advertised-routes'` |
 | `reset ip bgp X soft` | `vtysh -c 'clear ip bgp X soft'` (`*` for all) |
 | `show vpn ike sa` / `show vpn ipsec sa` | `swanctl --list-sas` (add `--ike LINDS`) |
-| `show vpn ipsec remote-access` | `swanctl --list-sas --ike LINDS_MOBILE`; `swanctl --list-pools --leases` |
+| `show vpn ipsec remote-access` | `swanctl --list-sas --ike LINDS_MOBILE_PQ`; `swanctl --list-sas --ike LINDS_MOBILE`; `swanctl --list-pools --leases` |
 | `show vpn ipsec connections` | `swanctl --list-conns` |
 | `show vpn ipsec policy` / `state` | `ip xfrm policy`, `ip xfrm state` |
 | `show vpn ipsec … certificate` | `swanctl --list-certs` |

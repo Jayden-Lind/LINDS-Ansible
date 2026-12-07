@@ -20,7 +20,7 @@ router_upnp: true # miniupnpd: UPnP IGD + NAT-PMP/PCP for the main LAN
 router_mdns: true # avahi as an mDNS reflector between VLANs
 router_suricata: true # Suricata IDS on the LAN trunk, EVE to Loki
 router_failover: false # wan-failover: needs a second WAN to fail over to
-router_road_warrior: false # IKEv2 remote access (LINDS_MOBILE): its own
+router_road_warrior: false # IKEv2 remote access (LINDS_MOBILE*): its own
 # certificate, the EAP users, an XFRM interface
 router_ips: false # Suricata blocks: it is in the path of the traffic, not on a
 # copy of it (tasks/ips.yml). It needs router_suricata, and the chains
@@ -65,7 +65,7 @@ router_sandboxed_units: >-
      + (['avahi-daemon'] if router_mdns | bool else []) }}
 
 # The identity of the post-quantum preshared key of the road warriors. It is
-# the ppk_id of LINDS_MOBILE in the site's swanctl.conf, and the VPN profile
+# the ppk_id of LINDS_MOBILE_PQ in the site's swanctl.conf, and the VPN profile
 # sends it (tasks/vpn_profile.yml checks that the two agree).
 router_ipsec_mobile_ppk_id: linds-mobile
 # The VPN profile for Apple devices (playbooks/vpn-profile.yml): its name on
@@ -92,7 +92,7 @@ router_vpn_profile_cas:
 # its CA and the type of its key (RSA, ECDSA256, ECDSA384 or ECDSA521). The
 # device asks the server for a certificate from this CA only, and it accepts
 # no key of a different type. The values agree with the second certificate of
-# LINDS_MOBILE (ipsec_remote_g2).
+# LINDS_MOBILE_PQ (ipsec_remote_g2).
 router_vpn_profile_server_ca: linds-CA-G2
 router_vpn_profile_certificate_type: ECDSA384
 # The certificate of linds-CA-G2, as the capture of the CA writes it. The
