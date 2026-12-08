@@ -13,9 +13,15 @@ the file on an iPhone, an iPad or a Mac to use the remote access at JD
 
 ## Procedure
 
-1. Run `ansible-playbook playbooks/vpn-profile.yml`.
-2. To write the file to a different path, add `-e vpn_profile_dest=<path>`.
-3. Send the file to the device and install it. See "Remote access: the
+1. Run `ansible-playbook playbooks/vpn-profile.yml`. The file is
+   `~/linds-vpn.mobileconfig`. The device asks for the account name and the
+   password when a person installs it.
+2. To put an account into the profile, add `-e vpn_profile_user=<account>`.
+   The account is one of `ipsec_users` in the vault. The file is
+   `~/linds-vpn-<account>.mobileconfig`, and the device does not ask for the
+   name or the password.
+3. To write the file to a different path, add `-e vpn_profile_dest=<path>`.
+4. Send the file to the device and install it. See "Remote access: the
    post-quantum key and the VPN profile" in
    [roles/router/README.md](../roles/router/README.md).
 
@@ -33,5 +39,6 @@ the file on an iPhone, an iPad or a Mac to use the remote access at JD
 **CAUTION:** The file holds the post-quantum preshared key of the remote
 access. Only the owner can read the file. Do not put it in a repository.
 
-**NOTE:** The profile has no account name and no password. The device asks
-for them when a person installs the profile.
+**CAUTION:** A file for one account (`vpn_profile_user`) also holds the
+password of that account. Give it only to the person who has the account,
+and remove the file after the device has the profile.
