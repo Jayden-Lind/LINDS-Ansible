@@ -3,11 +3,19 @@
 {# The VPN profile for Apple devices (tasks/vpn_profile.yml). The keys are in
    Apple's device-management reference, payload com.apple.vpn.managed. The
    UUIDs do not change: a device that installs a newer copy replaces
-   the older copy. The profile has no account name and no password: the
-   device asks for them when a person installs the profile.
-   ServerCertificateIssuerCommonName makes the device ask the server for a
-   certificate from that CA. CertificateType is the type of the key of that
-   certificate: without it, the device accepts only an RSA key. #}
+   the older copy. Without vpn_profile_user, the profile has no account name
+   and no password: the device asks for them when a person installs the
+   profile. With vpn_profile_user, the profile has the name and the password
+   of that account of ipsec_users.
+   AuthenticationMethod Certificate with ExtendedAuthEnabled: the server
+   shows a certificate, and the person logs in with an account name and a
+   password (EAP). With AuthenticationMethod None, an iPhone did not accept
+   the certificate of the server (2026-12-07): Apple calls that setting
+   "EAP-only authentication".
+   ServerCertificateIssuerCommonName is the CA of the server certificate, and
+   ServerCertificateCommonName is the name in it. CertificateType is the type
+   of the key of that certificate: without it, the device accepts only an RSA
+   key. #}
 <plist version="1.0">
 <dict>
     <key>PayloadDisplayName</key>
@@ -66,11 +74,20 @@
                 <key>LocalIdentifier</key>
                 <string>linds-mobile</string>
                 <key>AuthenticationMethod</key>
-                <string>None</string>
+                <string>Certificate</string>
                 <key>ExtendedAuthEnabled</key>
                 <integer>1</integer>
+{% if vpn_profile_user | default('') | length > 0 %}
+{% set account = ipsec_users | selectattr('user', 'equalto', vpn_profile_user) | first %}
+                <key>AuthName</key>
+                <string>{{ account.user | e }}</string>
+                <key>AuthPassword</key>
+                <string>{{ account.password | e }}</string>
+{% endif %}
                 <key>ServerCertificateIssuerCommonName</key>
                 <string>{{ router_vpn_profile_server_ca }}</string>
+                <key>ServerCertificateCommonName</key>
+                <string>{{ router_vpn_profile_server }}</string>
                 <key>CertificateType</key>
                 <string>{{ router_vpn_profile_certificate_type }}</string>
                 <key>IKESecurityAssociationParameters</key>

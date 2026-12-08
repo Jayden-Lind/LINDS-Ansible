@@ -1339,16 +1339,22 @@ The profile is for iOS 18, macOS 15, or later. It has the CA certificates
 type of the server certificate that the device asks for (`linds-CA-G2`,
 ECDSA P-384),
 the server name, the proposal (AES-256-GCM, SHA-384, group 20) and the key.
-It has no account name and no password.
+The server shows a certificate, and the person logs in with an account name
+and a password (`AuthenticationMethod` `Certificate` with
+`ExtendedAuthEnabled`). The profile has no account name and no password,
+unless you make it for one account.
 
-1. Run `ansible-playbook playbooks/vpn-profile.yml`.
-2. Send `~/linds-vpn.mobileconfig` to the device (AirDrop, or a file share).
+1. Run `ansible-playbook playbooks/vpn-profile.yml`. For a profile that has
+   the name and the password of one account, add
+   `-e vpn_profile_user=<account>`.
+2. Send `~/linds-vpn.mobileconfig` (or `~/linds-vpn-<account>.mobileconfig`)
+   to the device (AirDrop, or a file share).
 
 **CAUTION:** The file holds the key. Do not put it in a repository, and do
 not send it by e-mail.
 
 3. On the device, open the file and install the profile in Settings.
-4. Type the account name and the password when the device asks.
+4. Type the account name and the password if the device asks.
 5. Connect, and run `sudo swanctl --list-sas --ike LINDS_MOBILE_PQ` on the
    router. The proposal of the session must end with `/PPK`.
 

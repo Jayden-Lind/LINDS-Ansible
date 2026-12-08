@@ -10,7 +10,10 @@
   hosts: jd-router-01
   gather_facts: false
   vars:
-    vpn_profile_dest: "{{ lookup('ansible.builtin.env', 'HOME') }}/linds-vpn.mobileconfig"
+    # The name of one remote-access account, or empty. See vpn-profile.md.
+    vpn_profile_user: ""
+    vpn_profile_dest: >-
+      {{ lookup('ansible.builtin.env', 'HOME') }}/linds-vpn{{ ('-' ~ vpn_profile_user) if vpn_profile_user else '' }}.mobileconfig
   tasks:
     - name: Make the profile from the role router
       ansible.builtin.include_role:

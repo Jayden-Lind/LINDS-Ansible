@@ -17,7 +17,18 @@
       The ppk_id of LINDS_MOBILE_PQ in swanctl.conf is not
       router_ipsec_mobile_ppk_id.
 
-# The file holds the preshared key: only the owner can read it.
+# vpn_profile_user: the name of one account of ipsec_users. The profile then
+# has the name and the password of that account, and the device does not ask
+# for them.
+- name: The account is one of the remote-access accounts
+  ansible.builtin.assert:
+    that: ipsec_users | selectattr('user', 'equalto', vpn_profile_user) | list | length == 1
+    fail_msg: ipsec_users has no account with the name in vpn_profile_user.
+  when: vpn_profile_user | default('') | length > 0
+  no_log: true
+
+# The file holds the preshared key, and with vpn_profile_user the password of
+# the account: only the owner can read it.
 - name: VPN profile
   ansible.builtin.template:
     src: vpn.mobileconfig.j2
