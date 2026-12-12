@@ -13,6 +13,9 @@ of the server to Loki, and Grafana shows them.
 4. It writes `C:\Program Files\GrafanaLabs\Alloy\config.alloy`. Alloy reads
    each log and sends each event as one JSON line to `windows_logs_push_url`.
 5. It starts the `Alloy` service and sets it to start at boot (delayed start).
+6. It adds the event source `LINDS-Heartbeat` to the Application log, and
+   makes the scheduled task `log-heartbeat`. The task writes one event every
+   `windows_logs_heartbeat_minutes` minutes. See "The heartbeat".
 
 If the version, the arguments or the configuration change, the role restarts
 the service.
@@ -38,6 +41,27 @@ Logs). In Explore, use queries like these:
 - `{job="windows", level=~"critical|error"}`
 - `{job="windows", hostname="linds-dc"} | event_id="4625"`
 
+## The heartbeat
+
+The alert `LogSourceSilent` (LINDS-Kubernetes
+`monitoring/security/rules.yaml`) fires when a server sends no line for
+2 hours. Then the alerts on its logs cannot fire. A quiet server can have no
+events for longer than 2 hours, so the role gives each server a heartbeat:
+
+- The scheduled task `log-heartbeat` runs as SYSTEM every
+  `windows_logs_heartbeat_minutes` minutes.
+- It writes event 1 of source `LINDS-Heartbeat` to the Application log.
+- Alloy sends the event to Loki like all other events.
+
+To see the heartbeats of a server:
+`{job="windows", hostname="jd-fs-01", channel="Application"} | source="LINDS-Heartbeat"`
+
+If the heartbeats stop, look at these items on the server, in this sequence:
+
+1. The task: `Get-ScheduledTaskInfo -TaskName log-heartbeat`.
+2. The event: `Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='LINDS-Heartbeat'} -MaxEvents 1`.
+3. The `Alloy` service.
+
 ## Requirements
 
 - The server can connect to `github.com` with HTTPS.
@@ -51,6 +75,7 @@ Logs). In Explore, use queries like these:
 | `windows_logs_alloy_installer_sha256` | (the digest of the release) | The SHA-256 of `alloy-installer-windows-amd64.exe`. |
 | `windows_logs_push_url` | `http://172.16.1.23:3100/loki/api/v1/push` | The Loki push API of the Alloy in the cluster. |
 | `windows_logs_channels` | See `defaults/main.yml` | The logs to send. `query` is an XPath filter. Without it, Alloy sends every event of the log. |
+| `windows_logs_heartbeat_minutes` | `30` | The interval of the heartbeat event, in minutes. Keep it much shorter than 2 hours. |
 
 The role sends all events of these logs: `Application`, `System`,
 `Directory Service`, `DNS Server`, `DFS Replication` and
