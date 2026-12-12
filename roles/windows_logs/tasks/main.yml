@@ -72,3 +72,36 @@
     state: started
     start_mode: delayed
   when: windows_logs_installed.exists or not ansible_check_mode
+
+# The heartbeat. A quiet server can send no event for more than 2 hours, and
+# then LogSourceSilent fires. One event at a fixed interval prevents this, and
+# shows that the full path (event log, Alloy, Loki) operates.
+- name: Add the event source of the heartbeat to the Application log
+  ansible.windows.win_eventlog:
+    name: Application
+    sources:
+      - "{{ windows_logs_heartbeat_source }}"
+    state: present
+
+- name: Make the heartbeat task
+  community.windows.win_scheduled_task:
+    name: "{{ windows_logs_heartbeat_task }}"
+    description: "Writes one event to the Application log for the Loki alert LogSourceSilent (LINDS-Ansible, role windows_logs)."
+    actions:
+      - path: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        arguments: >-
+          -NoProfile -NonInteractive -Command
+          "Write-EventLog -LogName Application -Source {{ windows_logs_heartbeat_source }}
+          -EventId 1 -EntryType Information -Message 'Heartbeat for Loki.'"
+    triggers:
+      - type: daily
+        start_boundary: "2026-01-01T00:00:00"
+        repetition:
+          interval: PT{{ windows_logs_heartbeat_minutes }}M
+          duration: P1D
+    username: SYSTEM
+    run_level: highest
+    execution_time_limit: PT5M
+    start_when_available: true
+    enabled: true
+    state: present

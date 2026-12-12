@@ -4,3 +4,7 @@
 windows_logs_installer: C:\Windows\Temp\alloy-installer-{{ windows_logs_alloy_version }}.exe
 windows_logs_config: C:\Program Files\GrafanaLabs\Alloy\config.alloy
 windows_logs_data: C:\ProgramData\GrafanaLabs\Alloy\data
+
+# The event source and the scheduled task of the heartbeat.
+windows_logs_heartbeat_source: LINDS-Heartbeat
+windows_logs_heartbeat_task: log-heartbeat
