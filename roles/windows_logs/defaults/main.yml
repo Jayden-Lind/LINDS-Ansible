@@ -10,6 +10,12 @@ windows_logs_alloy_installer_sha256: 2fea06c9e597acab6f79470b1fb247165d13d6faf17
 # applications/monitoring-loki.yaml, port 3100 of the LoadBalancer).
 windows_logs_push_url: http://172.16.1.23:3100/loki/api/v1/push
 
+# The interval of the heartbeat, in minutes. A scheduled task writes one event
+# to the Application log at this interval. The alert LogSourceSilent
+# (LINDS-Kubernetes monitoring/security/rules.yaml) fires after 2 hours with
+# no line, so keep this much shorter than 2 hours.
+windows_logs_heartbeat_minutes: 30
+
 # The event logs to send. The role skips a log that the server does not have.
 # "query" is an XPath filter. Without it, Alloy sends every event of the log.
 windows_logs_channels:
