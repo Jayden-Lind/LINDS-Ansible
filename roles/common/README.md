@@ -26,7 +26,7 @@ configuration files, and the steps below install one of those files.
 6. Adds the LINDS CA certificate (`files/LINDS-CA.enc`, in the vault) to the
    trust store. It rebuilds the trust store only when the file changes.
 7. Installs `rsyslog` and writes `common_rsyslog_remote_line` to
-   `/etc/rsyslog.d/90-remote.conf`.
+   `/etc/rsyslog.d/90-remote.conf` (`tasks/syslog.yml`).
    If the file changes, it restarts `rsyslog`.
 8. Copies `files/02-disabledns.conf` (`UseDNS no`) to
    `/etc/ssh/sshd_config.d/`. If the file changes, it restarts `sshd`.

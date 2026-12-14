@@ -89,23 +89,8 @@
   ansible.builtin.include_tasks:
     file: certificates.yml
 
-# The minimal server does not always have rsyslog.
-- name: Install rsyslog
-  ansible.builtin.apt:
-    name: rsyslog
-    state: present
-  when: common_rsyslog_remote_line | length > 0
-
-- name: Ensure remote rsyslog config
-  ansible.builtin.copy:
-    dest: /etc/rsyslog.d/90-remote.conf
-    content: |
-      {{ common_rsyslog_remote_line }}
-    owner: root
-    group: root
-    mode: '0644'
-  when: common_rsyslog_remote_line | length > 0
-  notify: Restart rsyslog
+- name: Send the logs to Alloy
+  ansible.builtin.import_tasks: syslog.yml
 
 - name: Copy UseDNS SSHD
   ansible.builtin.copy:

@@ -1,6 +1,6 @@
 ---
-# The jump host: the hardening, the trim and the kernel command line of the
-# role `common`.
+# The jump host: the hardening, the trim, the kernel command line and the
+# log forwarding of the role `common`.
 #
 #   ansible-playbook playbooks/jump.yml --check --diff
 #
@@ -42,3 +42,13 @@
         apply:
           tags: [kernel-cmdline]
       tags: [kernel-cmdline]
+
+    # The jump host holds the keys to every other host, so its logins and
+    # its sudo commands must be in Loki as those of the other hosts are.
+    - name: Send the logs to Alloy
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: syslog.yml
+        apply:
+          tags: [logs]
+      tags: [logs]
