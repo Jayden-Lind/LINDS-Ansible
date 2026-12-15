@@ -1,0 +1,24 @@
+---
+# rsyslog sends every log line to Alloy in the cluster, and Alloy writes the
+# lines to Loki. The alerts on logins, sudo and cron
+# (LINDS-Kubernetes monitoring/security/rules.yaml) read them, so a host
+# without this file is a host that those alerts cannot see.
+# core.yml and playbooks/jump.yml use this file.
+
+# The minimal server does not always have rsyslog.
+- name: Install rsyslog
+  ansible.builtin.apt:
+    name: rsyslog
+    state: present
+  when: common_rsyslog_remote_line | length > 0
+
+- name: Ensure remote rsyslog config
+  ansible.builtin.copy:
+    dest: /etc/rsyslog.d/90-remote.conf
+    content: |
+      {{ common_rsyslog_remote_line }}
+    owner: root
+    group: root
+    mode: '0644'
+  when: common_rsyslog_remote_line | length > 0
+  notify: Restart rsyslog

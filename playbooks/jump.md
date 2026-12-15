@@ -1,9 +1,9 @@
 # jump.yml
 
 The playbook hardens the jump host `jd-jump-01` and removes the packages
-that a VM does not use. It applies three parts of the role `common`: the
-hardening, the trim and the kernel command line. It does not apply the other
-parts of the role.
+that a VM does not use. It applies four parts of the role `common`: the
+hardening, the trim, the kernel command line and the log forwarding. It does
+not apply the other parts of the role.
 
 ## Before you start
 
@@ -19,8 +19,8 @@ change before you merge it, or to apply a change by hand.
 
 1. Run `ansible-playbook playbooks/jump.yml --check --diff`.
 2. Run `ansible-playbook playbooks/jump.yml`.
-3. To apply one part, add `--tags hardening`, `--tags trim` or
-   `--tags kernel-cmdline`.
+3. To apply one part, add `--tags hardening`, `--tags trim`,
+   `--tags kernel-cmdline` or `--tags logs`.
 
 ## What it changes
 
@@ -29,6 +29,10 @@ change before you merge it, or to apply a change by hand.
   manual pages), because the host is for interactive work.
 - See "Hardening" and "Trim" in
   [roles/common/README.md](../roles/common/README.md).
+- `/etc/rsyslog.d/90-remote.conf`: rsyslog sends every log line to Alloy in
+  the cluster (`common_rsyslog_remote_line`), which writes it to Loki. The
+  lines have the host name `jd-jump-01`. The security alerts on SSH logins,
+  sudo and cron read them (LINDS-Kubernetes, `monitoring/security/`).
 
 ## Safety
 
