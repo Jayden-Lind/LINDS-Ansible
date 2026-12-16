@@ -117,6 +117,23 @@
   when: not router_road_warrior | bool
   notify: reload swanctl
 
+# swanctl binds an AF_ALG socket for each cipher that it knows. If the kernel
+# does not have the cipher, the kernel looks for CAP_SYS_ADMIN, the profile
+# of the package does not give it, and AppArmor writes a line: about 5,600 in
+# a day. With auditd each one is three lines. `deny` gives the same answer
+# and writes no line.
+- name: AppArmor does not log the cipher probe of swanctl
+  ansible.builtin.copy:
+    dest: /etc/apparmor.d/local/usr.sbin.swanctl
+    content: |
+      # Managed by LINDS-Ansible (roles/router). The profile of the package
+      # includes this file.
+      deny capability sys_admin,
+    owner: root
+    group: root
+    mode: '0644'
+  notify: reload the AppArmor profile of swanctl
+
 - name: strongswan enabled
   ansible.builtin.systemd_service:
     name: strongswan
