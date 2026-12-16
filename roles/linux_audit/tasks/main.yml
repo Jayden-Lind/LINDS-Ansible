@@ -62,6 +62,39 @@
   when: linux_audit_configure
   notify: Restart auditd
 
+# max_log_file_action = ROTATE is the value of the package: auditd removes
+# the oldest file when it has num_logs files.
+- name: Set the size of the audit log on the host
+  ansible.builtin.lineinfile:
+    path: /etc/audit/auditd.conf
+    regexp: "^{{ item.name }}\\s*="
+    line: "{{ item.name }} = {{ item.value }}"
+  loop:
+    - {name: max_log_file, value: "{{ linux_audit_max_log_file_mb }}"}
+    - {name: num_logs, value: "{{ linux_audit_num_logs }}"}
+  loop_control:
+    label: "{{ item.name }}"
+  when: linux_audit_configure
+  notify: Restart auditd
+
+# The name of the file sorts before the files that write and send the logs.
+- name: Keep the PATH lines of program starts out of syslog
+  ansible.builtin.template:
+    src: rsyslog-audit.conf.j2
+    dest: /etc/rsyslog.d/10-linds-audit.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: linux_audit_log_commands | bool
+  notify: Restart rsyslog for the audit lines
+
+- name: Remove the rsyslog file where commands are not recorded
+  ansible.builtin.file:
+    path: /etc/rsyslog.d/10-linds-audit.conf
+    state: absent
+  when: not linux_audit_log_commands | bool
+  notify: Restart rsyslog for the audit lines
+
 - name: Start auditd now and at boot
   ansible.builtin.systemd_service:
     name: auditd

@@ -3,7 +3,7 @@
 ## LINDS-Kubernetes monitoring/security/rules.yaml.
 
 ## Records that auditd does not keep.
-{% for type in linux_audit_excluded_types %}
+{% for type in linux_audit_excluded_types + (['PROCTITLE'] if linux_audit_log_commands | bool else []) %}
 -a always,exclude -F msgtype={{ type }}
 {% endfor %}
 
@@ -35,3 +35,14 @@
 
 ## A kernel module that a logged-in user loads or removes.
 -a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F auid!=unset -k {{ linux_audit_kernel_modules_key }}
+{% if linux_audit_log_commands | bool %}
+
+## Each program that a login session starts. The EXECVE record has the
+## arguments, so auditd does not keep the PROCTITLE record (see above).
+{% for arch in ['b64', 'b32'] %}
+-a always,exit -F arch={{ arch }} -S execve,execveat -F auid>=1000 -F auid!=unset -F success=1 -k {{ linux_audit_commands_key }}
+{% if linux_audit_log_root_commands | bool %}
+-a always,exit -F arch={{ arch }} -S execve,execveat -F auid=0 -F success=1 -k {{ linux_audit_commands_key }}
+{% endif %}
+{% endfor %}
+{% endif %}

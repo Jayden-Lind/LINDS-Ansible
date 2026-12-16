@@ -8,3 +8,8 @@
 - name: Load the audit rules
   ansible.builtin.command: augenrules --load
   changed_when: true
+
+- name: Restart rsyslog for the audit lines
+  ansible.builtin.systemd_service:
+    name: rsyslog
+    state: restarted
