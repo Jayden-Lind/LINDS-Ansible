@@ -1,0 +1,5 @@
+---
+# Each path of the two lists of watches, one time.
+linux_audit_watch_paths: >-
+  {{ (linux_audit_watches + linux_audit_extra_watches)
+     | map(attribute='paths') | flatten | unique }}

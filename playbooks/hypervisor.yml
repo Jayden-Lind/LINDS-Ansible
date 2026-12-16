@@ -7,13 +7,15 @@
 #
 # Each role is a tag. Read playbooks/hypervisor.md before you use it.
 
-- name: Base settings and storage health of each hypervisor
+- name: Base settings, storage health and audit rules of each hypervisor
   hosts: hypervisors
   roles:
     - role: proxmox_base
       tags: proxmox_base
     - role: storage_health
       tags: storage_health
+    - role: linux_audit
+      tags: linux_audit
 
 - name: Storage services for the cluster
   hosts: storage_hypervisors

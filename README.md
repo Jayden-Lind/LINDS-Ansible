@@ -56,11 +56,11 @@ what a merge applies to the hosts.
 
 | Playbook | Hosts | Roles |
 | --- | --- | --- |
-| [hypervisor](playbooks/hypervisor.md) | `jd-proxmox-02`, `linds-proxmox-01` | `proxmox_base`, `storage_health`, and `proxmox` and `backblaze` on `jd-proxmox-02` |
-| [router](playbooks/router.md) | `jd-router-01`, `linds-router-01` (always with `--limit`) | `router` |
+| [hypervisor](playbooks/hypervisor.md) | `jd-proxmox-02`, `linds-proxmox-01` | `proxmox_base`, `storage_health`, `linux_audit`, and `proxmox` and `backblaze` on `jd-proxmox-02` |
+| [router](playbooks/router.md) | `jd-router-01`, `linds-router-01` (always with `--limit`) | `router`, `linux_audit` |
 | [nas](playbooks/nas.md) | `linds-truenas-01` | `truenas` |
-| [media](playbooks/media.md) | The Plex host and the qBittorrent hosts | `common`, `plex`, `torrent` |
-| [jump](playbooks/jump.md) | `jd-jump-01` | The hardening and the trim of `common` |
+| [media](playbooks/media.md) | The Plex host and the qBittorrent hosts | `common`, `linux_audit`, `plex`, `torrent` |
+| [jump](playbooks/jump.md) | `jd-jump-01` | The hardening, the trim and the log forwarding of `common`, and `linux_audit` |
 | [windows](playbooks/windows.md) | The Windows servers and the domain. Run it at any time. | The `windows_*` roles |
 | [certificates](playbooks/certificates.md) | The devices that get a TLS certificate from the cluster CA | `cluster_cert` |
 | [vpn-profile](playbooks/vpn-profile.md) | This computer only: it writes one file | The VPN profile of `router` |

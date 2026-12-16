@@ -1,0 +1,37 @@
+{{ ansible_managed | comment }}
+## LINDS-Ansible roles/linux_audit. The alerts that read the keys are in
+## LINDS-Kubernetes monitoring/security/rules.yaml.
+
+## Records that auditd does not keep.
+{% for type in linux_audit_excluded_types %}
+-a always,exclude -F msgtype={{ type }}
+{% endfor %}
+
+## A write or a change of attributes of each file and directory. A path
+## that does not exist has the rule of a file: the rule records the moment
+## that someone makes it.
+{% set found = {} %}
+{% for result in linux_audit_paths.results %}
+{%   set _ = found.update({result.item: result.stat}) %}
+{% endfor %}
+{% for watch in linux_audit_watches + linux_audit_extra_watches %}
+{%   for path in watch.paths %}
+{%     if found[path].exists and found[path].isdir %}
+-a always,exit -F dir={{ path }} -F perm=wa -k {{ watch.key }}
+{%     elif found[path].exists or found[path | dirname].exists %}
+-a always,exit -F path={{ path }} -F perm=wa -k {{ watch.key }}
+{%     endif %}
+{%   endfor %}
+{% endfor %}
+
+## The keys that can log in over SSH. A rule works for a file that does not
+## exist yet, if its directory exists.
+{% set ssh_dirs = (['/root/.ssh'] if linux_audit_root_ssh.stat.exists else [])
+                  + (linux_audit_home_ssh.files | map(attribute='path') | sort | list) %}
+{% for dir in ssh_dirs %}
+-a always,exit -F path={{ dir }}/authorized_keys -F perm=wa -k {{ linux_audit_ssh_keys_key }}
+-a always,exit -F path={{ dir }}/authorized_keys2 -F perm=wa -k {{ linux_audit_ssh_keys_key }}
+{% endfor %}
+
+## A kernel module that a logged-in user loads or removes.
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F auid!=unset -k {{ linux_audit_kernel_modules_key }}

@@ -87,6 +87,12 @@
   ansible.builtin.command: swanctl --load-all --clear --noprompt
   changed_when: true
 
+# The profile is for the swanctl command only. charon has its own profile and
+# does not restart.
+- name: reload the AppArmor profile of swanctl
+  ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/usr.sbin.swanctl
+  changed_when: true
+
 # frr.service reloads through frr-reload.py: a diff is applied, BGP sessions
 # that did not change stay up.
 - name: reload frr

@@ -3,7 +3,8 @@
 The playbook hardens the jump host `jd-jump-01` and removes the packages
 that a VM does not use. It applies four parts of the role `common`: the
 hardening, the trim, the kernel command line and the log forwarding. It does
-not apply the other parts of the role.
+not apply the other parts of the role. It also applies the role
+`linux_audit`.
 
 ## Before you start
 
@@ -20,7 +21,7 @@ change before you merge it, or to apply a change by hand.
 1. Run `ansible-playbook playbooks/jump.yml --check --diff`.
 2. Run `ansible-playbook playbooks/jump.yml`.
 3. To apply one part, add `--tags hardening`, `--tags trim`,
-   `--tags kernel-cmdline` or `--tags logs`.
+   `--tags kernel-cmdline`, `--tags logs` or `--tags audit`.
 
 ## What it changes
 
@@ -33,6 +34,12 @@ change before you merge it, or to apply a change by hand.
   the cluster (`common_rsyslog_remote_line`), which writes it to Loki. The
   lines have the host name `jd-jump-01`. The security alerts on SSH logins,
   sudo and cron read them (LINDS-Kubernetes, `monitoring/security/`).
+- The host does not send the lines of the service `claude`
+  (`inventory/host_vars/jd-jump-01/common.yml`). That service writes a line
+  for each redraw of its status display, and the lines are not logs.
+- `auditd` records each change to the files that control logins, root access
+  and automatic starts. See
+  [roles/linux_audit/README.md](../roles/linux_audit/README.md).
 
 ## Safety
 

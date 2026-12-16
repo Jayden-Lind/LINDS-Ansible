@@ -1,0 +1,10 @@
+---
+# The restart is first: it starts the syslog plugin. Then the rules load.
+- name: Restart auditd
+  ansible.builtin.systemd_service:
+    name: auditd
+    state: restarted
+
+- name: Load the audit rules
+  ansible.builtin.command: augenrules --load
+  changed_when: true

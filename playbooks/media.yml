@@ -11,6 +11,7 @@
   become: true
   roles:
     - common
+    - linux_audit
     - plex
 
 - name: Install qBittorrent and mount the NAS
@@ -18,4 +19,5 @@
   become: true
   roles:
     - common
+    - linux_audit
     - torrent

@@ -1,0 +1,15 @@
+---
+# Proxmox keeps its accounts in /etc/pve, not only in /etc/passwd.
+linux_audit_extra_watches:
+  # /root/.ssh/authorized_keys is a link to this file.
+  - key: ssh-keys
+    paths:
+      - /etc/pve/priv/authorized_keys
+  # The users, groups, permissions, passwords, API tokens and second factors
+  # of Proxmox.
+  - key: pve-access
+    paths:
+      - /etc/pve/user.cfg
+      - /etc/pve/priv/shadow.cfg
+      - /etc/pve/priv/token.cfg
+      - /etc/pve/priv/tfa.cfg
