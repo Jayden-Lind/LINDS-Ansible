@@ -7,6 +7,7 @@ The playbook configures the Proxmox hosts at both sites, `jd-proxmox-02` and
 | --- | --- | --- |
 | [proxmox_base](../roles/proxmox_base/README.md) | Both | Logs to Alloy, unused services off, CPU governor and ring buffers, KSM, kernel settings |
 | [storage_health](../roles/storage_health/README.md) | Both | Disk patrols, and storage health metrics for Prometheus |
+| [linux_audit](../roles/linux_audit/README.md) | Both | `auditd`, with records of each change to the files that control logins, root access and automatic starts |
 | [proxmox](../roles/proxmox/README.md) | `jd-proxmox-02` | ZFS, NFS, iSCSI, sanoid and fan control |
 | [backblaze](../roles/backblaze/README.md) | `jd-proxmox-02` | The weekly Backblaze run of the NAS, from a ZFS clone of the data disk |
 

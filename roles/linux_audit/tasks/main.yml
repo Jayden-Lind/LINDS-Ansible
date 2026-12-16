@@ -1,0 +1,77 @@
+---
+# auditd records each change to the files that let someone log in, become
+# root or start a program by itself. Its syslog plugin gives the records to
+# rsyslog, which sends them to Loki with the other logs of the host.
+
+- name: Install auditd
+  ansible.builtin.apt:
+    name: auditd
+    state: present
+  register: linux_audit_package
+
+# A check before the first installation: the files and the units of the
+# package are not there, and the tasks that change them would fail.
+- name: Find if the check can show the configuration
+  ansible.builtin.set_fact:
+    linux_audit_configure: "{{ not (ansible_check_mode and linux_audit_package is changed) }}"
+
+# The directory of each path is in the list too: a rule for a file that does
+# not exist yet is good, but only if its directory exists.
+- name: Find the watched paths that the host has
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+  loop: >-
+    {{ [linux_audit_watch_paths, linux_audit_watch_paths | map('dirname') | list]
+       | flatten | unique }}
+  register: linux_audit_paths
+
+- name: Find the .ssh directory of each user
+  ansible.builtin.find:
+    paths: /home
+    patterns: .ssh
+    file_type: directory
+    hidden: true
+    recurse: true
+    depth: 2
+  register: linux_audit_home_ssh
+
+- name: Find the .ssh directory of root
+  ansible.builtin.stat:
+    path: /root/.ssh
+  register: linux_audit_root_ssh
+
+# The rules of the package (-D, the buffer, the failure mode) stay in
+# audit.rules. augenrules reads the files in the order of their names.
+- name: Write the audit rules
+  ansible.builtin.template:
+    src: linds.rules.j2
+    dest: /etc/audit/rules.d/linds.rules
+    owner: root
+    group: root
+    mode: "0640"
+  when: linux_audit_configure
+  notify: Load the audit rules
+
+# The package has the plugin, with "active = no".
+- name: Send the audit records to syslog
+  ansible.builtin.lineinfile:
+    path: /etc/audit/plugins.d/syslog.conf
+    regexp: '^active\s*='
+    line: active = yes
+  when: linux_audit_configure
+  notify: Restart auditd
+
+- name: Start auditd now and at boot
+  ansible.builtin.systemd_service:
+    name: auditd
+    state: started
+    enabled: true
+  when: linux_audit_configure
+
+# auditd does not load the rules: this unit does, before auditd starts.
+- name: Load the audit rules at boot
+  ansible.builtin.systemd_service:
+    name: audit-rules
+    enabled: true
+  when: linux_audit_configure

@@ -1,7 +1,9 @@
 # router.yml
 
 The `router.yml` playbook applies the role `router` to the Debian routers,
-`jd-router-01` and `linds-router-01`. One role serves both sites.
+`jd-router-01` and `linds-router-01`. One role serves both sites. Then it
+applies the role [linux_audit](../roles/linux_audit/README.md), which has
+the tag `linux_audit`.
 
 ## Before you start
 

@@ -1,0 +1,90 @@
+---
+# The audit records that auditd does not keep. Programs write one for each
+# login, sudo command, cron job and service start. The logs of sshd, sudo,
+# cron and systemd already tell these. The kernel writes one for each change
+# to the firewall and the clock, and for each new key of an IPsec tunnel: on
+# a router, hundreds in a day. EOE, SOCKADDR and CWD are parts of an event
+# that the alerts do not read.
+linux_audit_excluded_types:
+  - USER_AUTH
+  - USER_ACCT
+  - CRED_ACQ
+  - CRED_DISP
+  - CRED_REFR
+  - USER_START
+  - USER_END
+  - USER_LOGIN
+  - USER_LOGOUT
+  - USER_CMD
+  - USER_ERR
+  - LOGIN
+  - SERVICE_START
+  - SERVICE_STOP
+  - BPF
+  - NETFILTER_CFG
+  - MAC_IPSEC_EVENT
+  - SECCOMP
+  - ANOM_PROMISCUOUS
+  - TIME_INJOFFSET
+  - TIME_ADJNTPVAL
+  - EOE
+  - SOCKADDR
+  - CWD
+
+# The files and directories to watch for a write or a change of attributes.
+# "key" is the name of the group in the audit record: the alerts read it
+# (LINDS-Kubernetes monitoring/security/rules.yaml). The role leaves out a
+# path if the host has neither the path nor its directory.
+linux_audit_watches:
+  # Accounts and groups.
+  - key: identity
+    paths:
+      - /etc/passwd
+      - /etc/shadow
+      - /etc/group
+      - /etc/gshadow
+  # Who can become root.
+  - key: sudoers
+    paths:
+      - /etc/sudoers
+      - /etc/sudoers.d
+  # How a login works.
+  - key: sshd-config
+    paths:
+      - /etc/ssh/sshd_config
+      - /etc/ssh/sshd_config.d
+  - key: pam
+    paths:
+      - /etc/pam.d
+  # What starts by itself.
+  - key: cron
+    paths:
+      - /etc/crontab
+      - /etc/cron.d
+      - /etc/cron.hourly
+      - /etc/cron.daily
+      - /etc/cron.weekly
+      - /etc/cron.monthly
+      - /var/spool/cron
+  - key: systemd-units
+    paths:
+      - /etc/systemd/system
+  # The logs themselves.
+  - key: audit-config
+    paths:
+      - /etc/audit
+  - key: log-forwarding
+    paths:
+      - /etc/rsyslog.conf
+      - /etc/rsyslog.d
+
+# More watches for one host or one group, in the same form.
+linux_audit_extra_watches: []
+
+# The key of the watch on each authorized_keys file. The role watches the
+# file of root and of each user below /home that has a .ssh directory.
+linux_audit_ssh_keys_key: ssh-keys
+
+# The key of the rule on kernel modules. The rule records a module that a
+# logged-in user loads or removes, not the modules of the boot.
+linux_audit_kernel_modules_key: kernel-modules

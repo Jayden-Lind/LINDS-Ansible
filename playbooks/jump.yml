@@ -1,6 +1,7 @@
 ---
 # The jump host: the hardening, the trim, the kernel command line and the
-# log forwarding of the role `common`.
+# log forwarding of the role `common`, and the audit rules of the role
+# `linux_audit`.
 #
 #   ansible-playbook playbooks/jump.yml --check --diff
 #
@@ -52,3 +53,11 @@
         apply:
           tags: [logs]
       tags: [logs]
+
+    # After the log forwarding: the audit records go to Loki through rsyslog.
+    - name: Record the changes to the security files
+      ansible.builtin.include_role:
+        name: linux_audit
+        apply:
+          tags: [audit]
+      tags: [audit]

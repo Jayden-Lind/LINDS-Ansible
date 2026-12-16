@@ -13,3 +13,7 @@
   force_handlers: true
   roles:
     - router
+    # After the role router: it sets up the log forwarding that carries the
+    # audit records to Loki.
+    - role: linux_audit
+      tags: linux_audit

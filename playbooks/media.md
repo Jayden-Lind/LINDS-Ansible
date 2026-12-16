@@ -1,12 +1,13 @@
 # media.yml
 
 The playbook configures the media hosts: Plex Media Server at LINDS, and
-qBittorrent at both sites. Each host also gets the role `common`.
+qBittorrent at both sites. Each host also gets the roles `common` and
+`linux_audit`.
 
 | Play | Hosts | Roles |
 | --- | --- | --- |
-| Plex | `linds-plex-01.linds.com.au` (group `plex`) | [common](../roles/common/README.md), [plex](../roles/plex/README.md) |
-| qBittorrent | `jd-torrent-01.linds.com.au` (`jd_torrent`) and `linds-torrent-02` (`linds_torrent`, `10.0.36.2`) | [common](../roles/common/README.md), [torrent](../roles/torrent/README.md) |
+| Plex | `linds-plex-01.linds.com.au` (group `plex`) | [common](../roles/common/README.md), [linux_audit](../roles/linux_audit/README.md), [plex](../roles/plex/README.md) |
+| qBittorrent | `jd-torrent-01.linds.com.au` (`jd_torrent`) and `linds-torrent-02` (`linds_torrent`, `10.0.36.2`) | [common](../roles/common/README.md), [linux_audit](../roles/linux_audit/README.md), [torrent](../roles/torrent/README.md) |
 
 ## Before you start
 

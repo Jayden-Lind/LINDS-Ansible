@@ -2,3 +2,8 @@
 # The jump host is for interactive work: it keeps git, the manual pages and
 # the other tools.
 common_tool_packages_absent: []
+
+# The service `claude` writes a line for each redraw of its status display:
+# thousands of lines in an hour, and none of them is a log. They stay in the
+# journal of the host.
+common_rsyslog_remote_line: "if $programname != 'claude' then @(o)172.16.1.23:1514;RSYSLOG_SyslogProtocol23Format"
