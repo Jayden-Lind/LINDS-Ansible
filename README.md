@@ -16,6 +16,9 @@ All text in this repository uses Simplified Technical English. See
    Git ignores it.
 3. Run playbooks from the repository root. `ansible.cfg` reads the inventory
    in `inventory/` and the vault password from there.
+   It also sets pipelining: Ansible sends each module to the host on the SSH
+   connection and does not copy a file first. `sudo` on a host must not
+   require a terminal (`requiretty`).
 4. For the Windows playbooks, make the Python environment and get a Kerberos
    ticket first. See [docs/windows/README.md](docs/windows/README.md).
 
