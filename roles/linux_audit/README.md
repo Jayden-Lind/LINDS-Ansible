@@ -19,11 +19,15 @@ change to the files that control logins, root access and automatic starts.
    of each user below `/home` that has a `.ssh` directory.
 4. Sets `active = yes` in `/etc/audit/plugins.d/syslog.conf` and restarts
    `auditd`. The plugin gives each record to syslog.
-5. Starts `auditd` and enables `auditd` and `audit-rules` at boot.
+5. Sets the size of the audit log on the host in `/etc/audit/auditd.conf`.
+6. If `linux_audit_log_commands` is true: adds the rules that record each
+   program that a login session starts, and writes
+   `/etc/rsyslog.d/10-linds-audit.conf`.
+7. Starts `auditd` and enables `auditd` and `audit-rules` at boot.
 
 The role does not change the rules of the package in
-`/etc/audit/rules.d/audit.rules`, and it does not change
-`/etc/audit/auditd.conf`.
+`/etc/audit/rules.d/audit.rules`. In `/etc/audit/auditd.conf` it changes only
+`max_log_file` and `num_logs`.
 
 ### Where the records go
 
@@ -48,6 +52,36 @@ Each change makes three or more lines with the same number in
 `sudo`. A daemon, for example the package manager of an automatic upgrade,
 has no login session: `auid=4294967295` and `AUID="unset"`.
 
+### The commands
+
+With `linux_audit_log_commands`, each program that a login session starts
+makes two lines in Loki, with the same number in `msg=audit(...)`:
+
+| Line | What it tells |
+| --- | --- |
+| `type=SYSCALL` with `key="exec"` | The program (`exe=`), the user that logged in (`AUID=`), the user that the program runs as (`UID=`), the terminal (`tty=`), the session (`ses=`), the process and its parent (`pid=`, `ppid=`) |
+| `type=EXECVE` | The arguments: `a0=` is the command, `a1=` the first argument. An argument with a space or a special character is in hexadecimal. `ausearch -i` on the host shows it as text. |
+
+A login session is an SSH login, a console login, and all that starts from
+it, also through `sudo`. Ansible logs in too. A daemon, a systemd timer and
+the kernel have no login session, and their programs make no record.
+
+- The rule records only a program that started (`success=1`). The shell
+  tries each directory of `PATH`, and each failed try is a system call.
+- auditd does not keep the `PROCTITLE` record on these hosts: the `EXECVE`
+  line has the same command, in more detail.
+- rsyslog drops the `PATH` lines of a program start (the file of the program
+  and of its interpreter). It keeps the `PATH` lines that have one of the
+  texts in `linux_audit_forwarded_path_texts`: the watched files.
+- `/var/log/audit/audit.log` on the host has all lines.
+
+One run of `router.yml` in check mode starts 8,500 programs on the router:
+6.8 MB of lines in Loki. The jump host, which starts `ssh` for each task,
+adds 4.7 MB (measured 2026-12-16).
+
+**CAUTION:** The arguments of each command go to Loki, which keeps them for
+30 days. Do not give a password or a token as an argument of a command.
+
 ### The keys
 
 | Key | What changed |
@@ -62,6 +96,7 @@ has no login session: `auid=4294967295` and `AUID="unset"`.
 | `audit-config` | `/etc/audit` |
 | `log-forwarding` | `/etc/rsyslog.conf`, `/etc/rsyslog.d` |
 | `kernel-modules` | A logged-in user loaded or removed a kernel module |
+| `exec` | With `linux_audit_log_commands`: a login session started a program |
 | `pve-access` | Proxmox hosts only: the users, passwords, API tokens and second factors in `/etc/pve` |
 
 The alerts that read the keys are in LINDS-Kubernetes,
@@ -82,6 +117,12 @@ The alerts that read the keys are in LINDS-Kubernetes,
 | `linux_audit_excluded_types` | 24 record types | The record types that `auditd` does not keep. See `defaults/main.yml` for the reason. |
 | `linux_audit_watches` | See `defaults/main.yml` | The watches of all hosts. Each item has a `key` and a list of `paths`. |
 | `linux_audit_extra_watches` | `[]` | More watches for one host or one group, in the same form. `inventory/group_vars/hypervisors.yml` sets the files of Proxmox. |
+| `linux_audit_log_commands` | `false` | Record each program that a login session of a user (UID 1000 and up) starts. `inventory/host_vars/<host>/linux_audit.yml` sets it for one host. |
+| `linux_audit_log_root_commands` | `false` | Record the login sessions of `root` too. For a host where `root` logs in directly (Proxmox). cron gives its jobs a login session of `root` there, so the jobs of the cron of `root` make records too. |
+| `linux_audit_commands_key` | `exec` | The key of the rules on program starts. |
+| `linux_audit_max_log_file_mb` | 8, or 32 with commands | The size of one file of the audit log on the host, in MB. |
+| `linux_audit_num_logs` | 5, or 8 with commands | The number of files. auditd removes the oldest one. With the defaults the log is 40 MB at most, or 256 MB with commands. |
+| `linux_audit_forwarded_path_texts` | See `defaults/main.yml` | With commands: rsyslog keeps a `PATH` line only if it has one of these texts. If you add a watch outside `/etc`, add its path here. |
 | `linux_audit_ssh_keys_key` | `ssh-keys` | The key of the watches on the `authorized_keys` files. |
 | `linux_audit_kernel_modules_key` | `kernel-modules` | The key of the rule on kernel modules. |
 
@@ -110,6 +151,7 @@ To see the records on a host:
 sudo auditctl -l                    # the rules that the kernel has
 sudo ausearch -k sudoers -i         # the records of one key
 sudo ausearch -ts today -k ssh-keys -i
+sudo ausearch -ts today -k exec -i   # the commands, with their arguments
 ```
 
 To see them in Loki:
@@ -133,6 +175,11 @@ costs CPU time in the path of the packets, and the logs go to Loki.
 
 ## Known problems
 
+- `ausearch` and `aureport` read the standard input if it is not a terminal.
+  Over SSH without a terminal, add `--input-logs`, or the command waits.
+- The journal of the host gets all audit lines, the `PATH` lines too. On a
+  router the journal is in memory (256 MB). Many Ansible runs in one day
+  make its history shorter.
 - When `auditd` runs, the kernel gives the AppArmor messages to `auditd`
   and not to the kernel log. They get to Loki through the plugin, as
   `type=AVC` lines with `appname="audisp-syslog"`.

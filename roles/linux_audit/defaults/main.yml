@@ -88,3 +88,30 @@ linux_audit_ssh_keys_key: ssh-keys
 # The key of the rule on kernel modules. The rule records a module that a
 # logged-in user loads or removes, not the modules of the boot.
 linux_audit_kernel_modules_key: kernel-modules
+
+# Record each program that a login session starts (SSH, console, su from
+# such a session). The SYSCALL line has the user that logged in and the
+# program, and the EXECVE line with the same number has the arguments. A
+# daemon, a timer and the kernel have no login session: they make no record.
+# Ansible logs in too, and one run starts thousands of programs.
+linux_audit_log_commands: false
+linux_audit_commands_key: exec
+
+# Record the sessions of root too. Use it where root logs in directly, as on
+# the Proxmox hosts. cron gives its jobs a login session of root there, so
+# this also records each job of the cron of root.
+linux_audit_log_root_commands: false
+
+# The audit log on the host: files of this size (MB), and this many of them.
+# auditd removes the oldest file. The values of the package are 8 and 5.
+linux_audit_max_log_file_mb: "{{ 32 if linux_audit_log_commands | bool else 8 }}"
+linux_audit_num_logs: "{{ 8 if linux_audit_log_commands | bool else 5 }}"
+
+# With linux_audit_log_commands, each program start has two or three PATH
+# lines (the program, its interpreter). rsyslog keeps a PATH line only if it
+# has one of these texts: the watched files. The audit log on the host has
+# all lines.
+linux_audit_forwarded_path_texts:
+  - 'name="/etc/'
+  - '/.ssh/'
+  - 'name="/var/spool/cron'

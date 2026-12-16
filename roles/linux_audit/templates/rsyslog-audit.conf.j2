@@ -1,0 +1,11 @@
+{{ ansible_managed | comment }}
+# LINDS-Ansible roles/linux_audit. auditd records each program that a login
+# session starts. Each start has PATH lines for the program and its
+# interpreter, which the SYSCALL line already names. This rule drops them
+# before rsyslog writes or sends them. It keeps the PATH lines of the watched
+# files. /var/log/audit/audit.log has all lines.
+if $programname == 'audisp-syslog' and $msg contains 'type=PATH' and not (
+{% for text in linux_audit_forwarded_path_texts %}
+    $msg contains '{{ text }}'{{ ' or' if not loop.last }}
+{% endfor %}
+) then stop
