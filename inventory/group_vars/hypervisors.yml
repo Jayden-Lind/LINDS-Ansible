@@ -13,3 +13,7 @@ linux_audit_extra_watches:
       - /etc/pve/priv/shadow.cfg
       - /etc/pve/priv/token.cfg
       - /etc/pve/priv/tfa.cfg
+
+# root logs in directly on a Proxmox host: record the commands of its login
+# sessions too.
+linux_audit_log_root_commands: true

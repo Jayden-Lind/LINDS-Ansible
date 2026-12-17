@@ -93,13 +93,16 @@ linux_audit_kernel_modules_key: kernel-modules
 # such a session). The SYSCALL line has the user that logged in and the
 # program, and the EXECVE line with the same number has the arguments. A
 # daemon, a timer and the kernel have no login session: they make no record.
-# Ansible logs in too, and one run starts thousands of programs.
-linux_audit_log_commands: false
+# Ansible logs in too, and one run starts thousands of programs: almost all
+# the records are its programs. Pipelining (ansible.cfg) makes them fewer.
+# Set this to false for a host that must not record commands.
+linux_audit_log_commands: true
 linux_audit_commands_key: exec
 
 # Record the sessions of root too. Use it where root logs in directly, as on
-# the Proxmox hosts. cron gives its jobs a login session of root there, so
-# this also records each job of the cron of root.
+# the Proxmox hosts (inventory/group_vars/hypervisors.yml). cron gives its
+# jobs a login session of root there, so this also records each job of the
+# cron of root.
 linux_audit_log_root_commands: false
 
 # The audit log on the host: files of this size (MB), and this many of them.

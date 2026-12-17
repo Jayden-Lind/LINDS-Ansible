@@ -1,7 +1,0 @@
----
-# One host of each kind records the commands first, to measure the volume of
-# the lines before all hosts do.
-linux_audit_log_commands: true
-
-# root logs in directly on a Proxmox host.
-linux_audit_log_root_commands: true
