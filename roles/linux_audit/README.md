@@ -75,9 +75,19 @@ the kernel have no login session, and their programs make no record.
   texts in `linux_audit_forwarded_path_texts`: the watched files.
 - `/var/log/audit/audit.log` on the host has all lines.
 
-One run of `router.yml` in check mode starts 8,500 programs on the router:
-6.8 MB of lines in Loki. The jump host, which starts `ssh` for each task,
-adds 4.7 MB (measured 2026-12-16).
+Almost all the records are the programs of Ansible. Pipelining
+(`ansible.cfg`) makes them fewer. One run of `router.yml` in check mode,
+measured 2026-12-16:
+
+| | Programs on the router | Lines in Loki, router | Lines in Loki, jump host |
+| --- | --- | --- | --- |
+| Without pipelining | 8,500 | 6.8 MB | 4.7 MB |
+| With pipelining | 4,700 | 3.3 MB | 1.4 MB |
+
+The jump host starts `ssh` for each task.
+
+The Grafana dashboard "Commands" (folder Security) shows the commands:
+LINDS-Kubernetes `monitoring/security/`.
 
 **CAUTION:** The arguments of each command go to Loki, which keeps them for
 30 days. Do not give a password or a token as an argument of a command.
@@ -117,8 +127,8 @@ The alerts that read the keys are in LINDS-Kubernetes,
 | `linux_audit_excluded_types` | 24 record types | The record types that `auditd` does not keep. See `defaults/main.yml` for the reason. |
 | `linux_audit_watches` | See `defaults/main.yml` | The watches of all hosts. Each item has a `key` and a list of `paths`. |
 | `linux_audit_extra_watches` | `[]` | More watches for one host or one group, in the same form. `inventory/group_vars/hypervisors.yml` sets the files of Proxmox. |
-| `linux_audit_log_commands` | `false` | Record each program that a login session of a user (UID 1000 and up) starts. `inventory/host_vars/<host>/linux_audit.yml` sets it for one host. |
-| `linux_audit_log_root_commands` | `false` | Record the login sessions of `root` too. For a host where `root` logs in directly (Proxmox). cron gives its jobs a login session of `root` there, so the jobs of the cron of `root` make records too. |
+| `linux_audit_log_commands` | `true` | Record each program that a login session of a user (UID 1000 and up) starts. To stop it for one host, set it to `false` in `inventory/host_vars/<host>/`. |
+| `linux_audit_log_root_commands` | `false` | Record the login sessions of `root` too. For a host where `root` logs in directly: `inventory/group_vars/hypervisors.yml` sets it for the Proxmox hosts. cron gives its jobs a login session of `root` there, so the jobs of the cron of `root` make records too. |
 | `linux_audit_commands_key` | `exec` | The key of the rules on program starts. |
 | `linux_audit_max_log_file_mb` | 8, or 32 with commands | The size of one file of the audit log on the host, in MB. |
 | `linux_audit_num_logs` | 5, or 8 with commands | The number of files. auditd removes the oldest one. With the defaults the log is 40 MB at most, or 256 MB with commands. |
