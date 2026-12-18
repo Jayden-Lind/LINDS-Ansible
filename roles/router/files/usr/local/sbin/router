@@ -266,9 +266,16 @@ def ipsec_sas():
 
 
 def ipsec_connections():
-    """Names of the configured site-to-site connections (not the road warrior)."""
+    """Names of all configured connections, the remote-access ones too."""
     text = run(["swanctl", "--list-conns"])
     return [m.group(1) for m in re.finditer(r"^(\S+): IKEv", text, re.M)]
+
+
+def is_remote_access(name):
+    """True for a connection that devices dial (LINDS_MOBILE, LINDS_MOBILE_PQ).
+    Such a connection has no session while no device is connected, so it is
+    never "down": only a site-to-site connection is."""
+    return "_MOBILE" in name
 
 
 def wireguard():
@@ -765,7 +772,7 @@ def cmd_status(_args):
     site = [s for s in sas if any(c["state"] == "INSTALLED" for c in s["children"])
             and not s["remote_vips"]]
     roadw = [s for s in sas if s["remote_vips"]]
-    want = [c for c in ipsec_connections() if not c.endswith("_MOBILE")]
+    want = [c for c in ipsec_connections() if not is_remote_access(c)]
     up = {s["name"] for s in site}
     vpn = [good(f"{c} up {ago(next(s['established'] for s in site if s['name'] == c))}")
            if c in up else bad(f"{c} DOWN") for c in want]
@@ -903,7 +910,7 @@ def cmd_vpn(_args):
     for name in want:
         mine = [s for s in sas if s["name"] == name]
         if not mine:
-            print(f"  {name}: " + (dim("no clients") if name.endswith("_MOBILE") else bad("DOWN")))
+            print(f"  {name}: " + (dim("no clients") if is_remote_access(name) else bad("DOWN")))
         for s in mine:
             who = f" {s['remote_id']} {s['remote_vips']}" if s["remote_vips"] else ""
             v6 = " (over IPv6)" if ":" in s["remote"] else ""
@@ -1295,7 +1302,7 @@ def cmd_metrics(args):
     metric("ipsec_up", "1 if the site-to-site connection has an installed CHILD_SA.",
            [({"conn": name}, int(any(s["name"] == name and any(c["state"] == "INSTALLED" for c in s["children"])
                                      for s in sas)))
-            for name in ipsec_connections() if not name.endswith("_MOBILE")])
+            for name in ipsec_connections() if not is_remote_access(name)])
     metric("ipsec_road_warriors", "Connected remote-access clients.",
            [({}, sum(1 for s in sas if s["remote_vips"]))])
     now = time.time()
