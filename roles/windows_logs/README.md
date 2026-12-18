@@ -17,6 +17,9 @@ of the server to Loki, and Grafana shows them.
    makes the scheduled task `log-heartbeat`. The task writes one event every
    `windows_logs_heartbeat_minutes` minutes. See "The heartbeat".
 
+7. It makes the scheduled task `log-watchdog`. The task restarts the `Alloy`
+   service when Alloy cannot read an event log. See "The watchdog".
+
 If the version, the arguments or the configuration change, the role restarts
 the service.
 
@@ -62,6 +65,36 @@ If the heartbeats stop, look at these items on the server, in this sequence:
 2. The event: `Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='LINDS-Heartbeat'} -MaxEvents 1`.
 3. The `Alloy` service.
 
+## The watchdog
+
+An update of the Defender platform (KB4052623) registers the log
+`Microsoft-Windows-Windows Defender/Operational` again. Alloy then holds a
+handle that is not valid. It writes this error to the Application log each
+3 seconds, and it sends no event of that log until the service restarts:
+
+`component_id=loki.source.windowsevent.microsoft_windows_windows_defender_operational err="The specified channel could not be found."`
+
+This occurred on all four servers on 2026-12-14 and 2026-12-15. The alert
+`WindowsLogChannelUnreadable` (LINDS-Kubernetes
+`monitoring/security/rules.yaml`) fires after 10 minutes of these errors.
+
+The scheduled task `log-watchdog` repairs this condition:
+
+- It runs as SYSTEM every `windows_logs_watchdog_minutes` minutes.
+- It counts the errors of source `Alloy` that name `loki.source.windowsevent`
+  in the last 10 minutes.
+- If there are 20 or more, it restarts the `Alloy` service and writes event 2
+  of source `LINDS-Heartbeat` (a warning) to the Application log.
+- It restarts the service one time in 6 hours at most. If the errors continue
+  after a restart, the alert fires, and a person must find the cause.
+
+To see the restarts of a server:
+`{job="windows", hostname="jd-fs-01", channel="Application"} | source="LINDS-Heartbeat" | event_id="2"`
+
+**NOTE:** Alloy sends the events of a log from the time when it opens the
+log. The events that Defender wrote between the update and the restart stay
+only on the server.
+
 ## Requirements
 
 - The server can connect to `github.com` with HTTPS.
@@ -76,6 +109,7 @@ If the heartbeats stop, look at these items on the server, in this sequence:
 | `windows_logs_push_url` | `http://172.16.1.23:3100/loki/api/v1/push` | The Loki push API of the Alloy in the cluster. |
 | `windows_logs_channels` | See `defaults/main.yml` | The logs to send. `query` is an XPath filter. Without it, Alloy sends every event of the log. |
 | `windows_logs_heartbeat_minutes` | `30` | The interval of the heartbeat event, in minutes. Keep it much shorter than 2 hours. |
+| `windows_logs_watchdog_minutes` | `5` | The interval of the watchdog task, in minutes. Keep it shorter than 10 minutes. |
 
 The role sends all events of these logs: `Application`, `System`,
 `Directory Service`, `DNS Server`, `DFS Replication` and
