@@ -105,3 +105,47 @@
     start_when_available: true
     enabled: true
     state: present
+
+# The watchdog. An update of the Defender platform (KB4052623) registers the
+# Defender log again. Alloy then holds a handle that is not valid: it writes
+# "The specified channel could not be found" each 3 seconds and sends no event
+# of that log until the service restarts (seen on all four servers,
+# 2026-12-14 and 2026-12-15). The task restarts the service when it sees
+# those errors. The alert WindowsLogChannelUnreadable (LINDS-Kubernetes
+# monitoring/security/rules.yaml) fires after 10 minutes of them, so the task
+# must run more frequently than that.
+# If the errors continue after a restart, a second restart does not help: the
+# task restarts the service one time in 6 hours at most, and the alert tells
+# a person.
+- name: Make the watchdog task
+  community.windows.win_scheduled_task:
+    name: "{{ windows_logs_watchdog_task }}"
+    description: "Restarts the service Alloy when it cannot read an event log (LINDS-Ansible, role windows_logs)."
+    actions:
+      - path: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        arguments: >-
+          -NoProfile -NonInteractive -Command
+          "$e = @(Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Alloy'; Level=2;
+          StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |
+          Where-Object { $_.ToXml() -like '*loki.source.windowsevent*' });
+          if ($e.Count -lt 20) { exit 0 };
+          $r = @(Get-WinEvent -FilterHashtable @{LogName='Application';
+          ProviderName='{{ windows_logs_heartbeat_source }}'; Id=2;
+          StartTime=(Get-Date).AddHours(-6)} -ErrorAction SilentlyContinue);
+          if ($r.Count -gt 0) { exit 0 };
+          Restart-Service -Name Alloy -Force;
+          Write-EventLog -LogName Application -Source {{ windows_logs_heartbeat_source }}
+          -EventId 2 -EntryType Warning -Message ('Restarted the service Alloy. It wrote '
+          + $e.Count + ' errors from loki.source.windowsevent in 10 minutes.')"
+    triggers:
+      - type: daily
+        start_boundary: "2026-01-01T00:00:00"
+        repetition:
+          interval: PT{{ windows_logs_watchdog_minutes }}M
+          duration: P1D
+    username: SYSTEM
+    run_level: highest
+    execution_time_limit: PT5M
+    start_when_available: true
+    enabled: true
+    state: present

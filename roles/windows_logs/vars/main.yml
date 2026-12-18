@@ -8,3 +8,7 @@ windows_logs_data: C:\ProgramData\GrafanaLabs\Alloy\data
 # The event source and the scheduled task of the heartbeat.
 windows_logs_heartbeat_source: LINDS-Heartbeat
 windows_logs_heartbeat_task: log-heartbeat
+
+# The scheduled task of the watchdog. Its event (ID 2) has the event source
+# of the heartbeat.
+windows_logs_watchdog_task: log-watchdog

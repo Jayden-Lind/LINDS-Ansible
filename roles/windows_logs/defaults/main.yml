@@ -16,6 +16,12 @@ windows_logs_push_url: http://172.16.1.23:3100/loki/api/v1/push
 # no line, so keep this much shorter than 2 hours.
 windows_logs_heartbeat_minutes: 30
 
+# The interval of the watchdog, in minutes. A scheduled task restarts the
+# Alloy service when Alloy cannot read an event log. The alert
+# WindowsLogChannelUnreadable fires after 10 minutes of such errors, so keep
+# this shorter than 10 minutes.
+windows_logs_watchdog_minutes: 5
+
 # The event logs to send. The role skips a log that the server does not have.
 # "query" is an XPath filter. Without it, Alloy sends every event of the log.
 windows_logs_channels:
