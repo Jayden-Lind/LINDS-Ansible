@@ -1,0 +1,6 @@
+# Managed by LINDS-Ansible: roles/proxmox_base/templates/vfio-irq-affinity.conf.j2
+# PCI address of a device that a VM owns, and the CPUs for its interrupts.
+# See /usr/local/sbin/vfio-irq-affinity.
+{% for item in proxmox_base_vfio_irq_affinity %}
+{{ item.device }} {{ item.cpus }}
+{% endfor %}

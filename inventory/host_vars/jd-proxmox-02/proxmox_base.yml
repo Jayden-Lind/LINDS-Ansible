@@ -10,6 +10,13 @@ proxmox_base_ksm_enabled: false
 proxmox_base_kernel_packages:
   - proxmox-kernel-7.3
 
+# 0000:c2:00.2 is the virtual function of the WAN port that the router VM
+# owns. The router VM has CPUs 8-15 (one CCD: one L3 cache). Before, three of
+# its four queue interrupts were on CPUs of other CCDs.
+proxmox_base_vfio_irq_affinity:
+  - device: "0000:c2:00.2"
+    cpus: 8-15
+
 proxmox_base_sysctl:
   # Memory. The host has 256 GiB, and the ZFS ARC and the VMs use most of it.
   # Keep 1 GiB free for the kernel. Write dirty pages early, in small amounts.

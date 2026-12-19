@@ -15,3 +15,13 @@
 - name: Update GRUB
   ansible.builtin.command: update-grub
   changed_when: true
+
+- name: Restart irqbalance
+  ansible.builtin.systemd_service:
+    name: irqbalance
+    state: restarted
+
+- name: Restart vfio-irq-affinity
+  ansible.builtin.systemd_service:
+    name: vfio-irq-affinity
+    state: restarted
