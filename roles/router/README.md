@@ -257,9 +257,16 @@ Where things are:
 * `/etc/unbound/blocklist.conf`: one response policy zone (RPZ) for each
   list. The site's `unbound.conf` includes it.
 * `/var/lib/unbound/rpz/`: the zone files. `dns-blocklist-update.timer`
-  fetches them each day at about 04:40. A download that fails or is too
+  fetches the lists each day at about 04:40. A download that fails or is too
   small changes nothing.
-* Unbound uses about 1 GB of memory with these lists (40 MB without). It
+* `/var/lib/unbound/rpz/src/`: each list as it was downloaded. The zone file
+  of a list is the download without the records that an earlier list in the
+  table has. Unbound asks the zones in the order of `blocklist.conf`, and
+  the first zone that has a name answers, so those records could never
+  answer. About a quarter of all records are such duplicates. The first
+  list is loaded whole, and a refused question still has the log name of
+  the same list as before.
+* Unbound uses about 650 MB of memory with these lists (40 MB without). It
   reads them when it starts: a restart of Unbound is about 15 seconds
   without DNS. The daily update loads a changed list without a restart.
 
@@ -290,8 +297,9 @@ To add a list: add a line to `blocklists` and an `rpz:` clause to
 `blocklist.conf`. The file must be in RPZ format. Before that, find what the
 list refuses of the names that the sites use (the Suricata dashboard has the
 DNS lookups of a day): a list that is too strict breaks sign-in pages and
-links in mail. Memory: about 600 bytes for each record, and each list is
-loaded by itself, so a name on two lists costs two times.
+links in mail. Memory: about 600 bytes for each record. A name that
+an earlier list has costs nothing: `dns-blocklist-update` removes it from
+the zone. Put the list whose log name you want first.
 
 To remove a list: remove its line and its `rpz:` clause. The next
 `dns-blocklist-update` removes the zone file.
@@ -859,8 +867,8 @@ rules).
   (`decoder.ipv4.trunc_pkt` climbing, stream gaps). v3 with
   `block-size: 131072` captures them whole. The `bpf-filter` (below) cuts
   each packet to `default-packet-size`, so that is 65600, not the MTU
-  default of 1514. `ring-size` counts frames of that size: 8192 frames are
-  8193 blocks of 128 KB (1 GB). Do not use the old 65536 with 64 KB frames:
+  default of 1514. `ring-size` counts frames of that size: 2048 frames are
+  2049 blocks of 128 KB (256 MB; kernel memory that nothing else can use). Do not use the old 65536 with 64 KB frames:
   that is 8 GB, and the ring mmap fails. Suricata raises `ring-size` to at
   least `max-pending-packets` (1024). `detect.profile: high` uses about the
   same memory as `medium` with this ruleset. Check with
