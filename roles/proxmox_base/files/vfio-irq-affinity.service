@@ -1,0 +1,19 @@
+# Managed by LINDS-Ansible: roles/proxmox_base/files/vfio-irq-affinity.service
+[Unit]
+Description=Keep the interrupts of VM-owned PCI devices on the CPUs of the VM
+Documentation=file:/usr/local/sbin/vfio-irq-affinity
+ConditionPathExists=/etc/vfio-irq-affinity.conf
+
+[Service]
+ExecStart=/usr/local/sbin/vfio-irq-affinity --watch
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/proc/irq
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+
+[Install]
+WantedBy=multi-user.target

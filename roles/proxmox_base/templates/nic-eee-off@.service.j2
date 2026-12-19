@@ -1,0 +1,16 @@
+# Managed by LINDS-Ansible: roles/proxmox_base/templates/nic-eee-off@.service.j2.
+# Turns Energy-Efficient Ethernet off on one interface at boot. With EEE the
+# port sleeps when the line is idle, and the first packet after that waits
+# until the port is awake.
+[Unit]
+Description=Energy-Efficient Ethernet off for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ethtool --set-eee %i eee off
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

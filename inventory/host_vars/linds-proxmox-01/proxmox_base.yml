@@ -12,6 +12,12 @@ proxmox_base_cpu_governor: schedutil
 proxmox_base_nic_ring_interfaces:
   - eno1
   - eno2
+# eno2 is the LAN port. With EEE the port slept when the line was idle. eno1
+# (the WAN port) has EEE enabled too, but the device at the other end does
+# not use it, so the port never sleeps. It stays as it is: a change resets
+# the WAN link.
+proxmox_base_nic_eee_off_interfaces:
+  - eno2
 
 # No CPU vulnerability mitigations, as on the other hosts and in the VMs (see
 # common_disable_mitigations in roles/common): the site has one tenant. On

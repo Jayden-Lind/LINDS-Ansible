@@ -3,7 +3,7 @@
 The `proxmox_base` role applies the base settings that both Proxmox hosts
 need. It sets where the logs go, removes the causes of some errors that the
 hosts log at boot, and stops services that a host does not use. It can also
-install two units that apply tuning at boot, stop KSM, write the kernel
+install units that apply tuning at boot, stop KSM, write the kernel
 settings of a host and install its kernel packages.
 
 ## What it does
@@ -15,7 +15,7 @@ Each part has a tag.
 | `syslog` | Writes `/etc/rsyslog.d/90-remote.conf`, which sends all logs to Alloy on UDP port 1514. Removes `/etc/rsyslog.d/remote-logging.conf`, a second forwarder to UDP port 1515. |
 | `services` | Stops and disables `nfs-blkmap`, the pNFS block layout daemon. The hosts do not use it. If `proxmox_base_rpcbind_enabled` is false, stops and disables `rpcbind.socket` and `rpcbind.service`. |
 | `ipmi-watchdog` | If `ipmiutil_wdt.service` exists, installs a `crond.service` that does nothing. Then the restart of `crond.service` in the ipmiutil script succeeds. |
-| `tuning` | If `proxmox_base_cpu_governor` is set, installs, enables and starts `cpu-governor.service`, which sets the CPU frequency governor at boot. If `proxmox_base_nic_ring_interfaces` is not empty, installs `nic-ring-tuning@.service` and enables one instance for each interface. Each instance sets the ring buffers of its interface at boot. |
+| `tuning` | If `proxmox_base_cpu_governor` is set, installs, enables and starts `cpu-governor.service`, which sets the CPU frequency governor at boot. If `proxmox_base_nic_ring_interfaces` is not empty, installs `nic-ring-tuning@.service` and enables one instance for each interface. Each instance sets the ring buffers of its interface at boot. If `proxmox_base_nic_eee_off_interfaces` is not empty, installs `nic-eee-off@.service` and enables one instance for each interface. Each instance turns Energy-Efficient Ethernet off at boot. If `proxmox_base_vfio_irq_affinity` is not empty, installs `vfio-irq-affinity.service`, which keeps the interrupts of a PCI device that a VM owns on the CPUs of that VM, and tells irqbalance not to move those interrupts. |
 | `ksm` | If `proxmox_base_ksm_enabled` is false, stops and disables `ksmtuned`, stops KSM and splits the shared pages. KSM puts equal memory pages of the VMs in one shared 4 KiB page, and that splits the 2 MiB pages of the VMs. |
 | `sysctl` | If `proxmox_base_sysctl` is not empty, writes the settings to `/etc/sysctl.d/90-proxmox-base.conf` and loads the file. |
 | `kernel` | If `proxmox_base_kernel_packages` is not empty, installs the packages. GRUB boots the newest kernel, so a new kernel series starts at the next boot. If `proxmox_base_kernel_cmdline` is set, writes `/etc/default/grub.d/proxmox-base.cfg`, which adds the parameters to the kernel command line, and runs `update-grub`. The parameters apply at the next boot. |
@@ -27,8 +27,8 @@ Each part has a tag.
   it.
 - It does not configure storage. The role `proxmox` configures the storage of
   `jd-proxmox-02`. The role `storage_health` patrols the disks of both hosts.
-- It does not start `nic-ring-tuning`. The new ring size applies at the next
-  boot.
+- It does not start `nic-ring-tuning` or `nic-eee-off`. The new ring size
+  and the EEE setting apply at the next boot.
 - It does not reboot a host, and it does not remove a kernel package.
 - It does not remove a kernel setting. If you remove a line from
   `proxmox_base_sysctl`, the kernel keeps the value until the next boot.
@@ -50,6 +50,8 @@ Each part has a tag.
 | `proxmox_base_cpu_governor` | `""` | The CPU frequency governor, for example `schedutil`. If it is empty, the role does not install `cpu-governor.service`. |
 | `proxmox_base_nic_ring_interfaces` | `[]` | The interfaces that get larger ring buffers. If the list is empty, the role does not install `nic-ring-tuning@.service`. |
 | `proxmox_base_nic_ring_size` | `4096` | The number of receive and transmit descriptors for each interface in `proxmox_base_nic_ring_interfaces`. |
+| `proxmox_base_nic_eee_off_interfaces` | `[]` | The interfaces that get Energy-Efficient Ethernet turned off. If the list is empty, the role does not install `nic-eee-off@.service`. |
+| `proxmox_base_vfio_irq_affinity` | `[]` | PCI devices that a VM owns, each with `device` (PCI address) and `cpus` (the CPU list of that VM). If the list is empty, the role installs nothing for this. |
 | `proxmox_base_ksm_enabled` | `true` | If false, the role stops KSM. Set it to false only on a host that has more free memory than KSM saves. |
 | `proxmox_base_kernel_cmdline` | `""` | Kernel parameters to add to the command line, for example `mitigations=off`. Empty: no file. |
 | `proxmox_base_kernel_packages` | `[]` | Kernel packages to install, for example `proxmox-kernel-7.3`. Empty: no package. |
@@ -75,6 +77,19 @@ before you set `proxmox_base_ksm_enabled` to false.
 A change of its ring size resets the link and stops the internet at the site
 for a few seconds. For this reason the role applies a new ring size only at
 the next boot.
+
+**WARNING:** A change of the EEE setting resets the link too (about 4
+seconds on `eno2`, the LAN port of `linds-proxmox-01`). The role applies it
+only at the next boot. To apply it immediately:
+`ethtool --set-eee <interface> eee off`.
+
+**NOTE:** The interrupts of a PCI device that a VM owns get their numbers when
+the guest starts its driver, and the kernel puts them on any CPU.
+`vfio-irq-affinity.service` looks each 30 seconds and moves them to the CPUs
+in `/etc/vfio-irq-affinity.conf`. To see where they are:
+`grep vfio /proc/interrupts`, then `/proc/irq/<number>/effective_affinity_list`.
+On `jd-proxmox-02` a CCD is 8 cores with one L3 cache (CPUs 8n to 8n+7 and
+their second threads 64+8n to 71+8n), and the router VM has CPUs 8-15.
 
 **WARNING:** A new kernel series starts at the next boot of the host. The
 router VM of the site runs on the host. If the kernel does not boot, the site

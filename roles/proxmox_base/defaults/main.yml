@@ -23,6 +23,17 @@ proxmox_base_cpu_governor: ""
 proxmox_base_nic_ring_interfaces: []
 proxmox_base_nic_ring_size: 4096
 
+# The interfaces on which nic-eee-off@.service turns Energy-Efficient
+# Ethernet off at boot. If the list is empty, the role does not install the
+# unit.
+proxmox_base_nic_eee_off_interfaces: []
+
+# PCI devices that a VM owns (PCI passthrough) and the CPUs for their
+# interrupts: the CPUs of that VM. Each entry has `device` (the PCI address)
+# and `cpus` (a CPU list, for example "8-15"). If the list is empty, the role
+# installs nothing for this.
+proxmox_base_vfio_irq_affinity: []
+
 # If false, the role stops and disables ksmtuned, stops KSM and splits the
 # shared pages. Then the VMs keep their 2 MiB pages. Set it to false only on a
 # host that has more free memory than KSM saves.

@@ -1,0 +1,54 @@
+#!/bin/sh
+# Managed by LINDS-Ansible: roles/proxmox_base/files/vfio-irq-affinity.
+# Keeps the interrupts of a PCI device that a VM owns (vfio-pci) on the CPUs
+# of that VM.
+#
+# The kernel makes these interrupts when the guest starts its driver, on any
+# CPU of the host. An interrupt on a CPU of a different CCD (a different L3
+# cache) wakes that CPU, and that CPU then sends an interrupt across the CCDs
+# to the CPU of the VM. It also stops the work of the VM that owns that CPU.
+#
+# /etc/vfio-irq-affinity.conf has one line for each device: the PCI address
+# and a CPU list. Vector N of the device goes to CPU number N of the list
+# (the list starts again when it ends), so the queues of a network card are
+# on different CPUs.
+#
+# The interrupt numbers change when the VM or its guest starts again. For
+# this reason vfio-irq-affinity.service runs the script with --watch: it
+# looks each 30 seconds and writes a line only when it moves an interrupt.
+# irqbalance must not move these interrupts: irqbalance.service.d/vfio.conf.
+#
+#   vfio-irq-affinity           look one time
+#   vfio-irq-affinity --watch   look each 30 seconds
+set -u
+CONF=/etc/vfio-irq-affinity.conf
+
+once() {
+    [ -r "$CONF" ] || return 0
+    while read -r device cpulist; do
+        case "$device" in ''|'#'*) continue ;; esac
+        # "8-11,72" becomes "8 9 10 11 72".
+        cpus=$(echo "$cpulist" | tr ',' '\n' | while IFS=- read -r first last; do
+            seq "$first" "${last:-$first}"
+        done | tr '\n' ' ')
+        count=$(echo "$cpus" | wc -w)
+        [ "$count" -gt 0 ] || continue
+        # A line of /proc/interrupts: " 301:  0  0 ...  vfio-msix[1](0000:c2:00.2)"
+        sed -n "s/^ *\([0-9]*\):.*vfio-msix\[\([0-9]*\)\]($device)\$/\1 \2/p" /proc/interrupts |
+        while read -r irq vector; do
+            cpu=$(echo "$cpus" | cut -d' ' -f$((vector % count + 1)))
+            now=$(cat "/proc/irq/$irq/smp_affinity_list" 2>/dev/null) || continue
+            [ "$now" = "$cpu" ] && continue
+            if echo "$cpu" > "/proc/irq/$irq/smp_affinity_list" 2>/dev/null; then
+                echo "$device vector $vector (interrupt $irq): CPU $now -> $cpu"
+            else
+                echo "$device vector $vector (interrupt $irq): cannot set CPU $cpu" >&2
+            fi
+        done
+    done < "$CONF"
+}
+
+once
+if [ "${1:-}" = --watch ]; then
+    while sleep 30; do once; done
+fi

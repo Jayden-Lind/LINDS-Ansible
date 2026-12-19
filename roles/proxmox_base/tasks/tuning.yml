@@ -1,11 +1,15 @@
 ---
-# Two optional units that apply a setting at each boot.
+# Optional units that apply a setting at each boot.
 # cpu-governor.service writes the CPU frequency governor to each CPU.
 # nic-ring-tuning@<interface>.service sets the ring buffers of one interface.
+# nic-eee-off@<interface>.service turns Energy-Efficient Ethernet off on one
+# interface.
+# vfio-irq-affinity.service keeps the interrupts of a PCI device that a VM
+# owns on the CPUs of that VM.
 #
-# The role starts cpu-governor.service. It does not start nic-ring-tuning,
-# because a change of the ring size resets the link of the interface. The
-# ring size changes at the next boot.
+# The role starts cpu-governor.service and vfio-irq-affinity.service. It does
+# not start nic-ring-tuning or nic-eee-off, because each of these changes
+# resets the link of the interface. They apply at the next boot.
 
 - name: Install cpu-governor.service
   ansible.builtin.template:
@@ -27,6 +31,68 @@
   when: proxmox_base_nic_ring_interfaces | length > 0
   notify: Reload systemd
 
+- name: Install nic-eee-off@.service
+  ansible.builtin.template:
+    src: nic-eee-off@.service.j2
+    dest: /etc/systemd/system/nic-eee-off@.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: proxmox_base_nic_eee_off_interfaces | length > 0
+  notify: Reload systemd
+
+# irqbalance moves each interrupt to the CPU that it prefers. The drop-in
+# tells it not to move the interrupts of devices that VMs own.
+- name: Install the vfio-irq-affinity script, its table and its units
+  when: proxmox_base_vfio_irq_affinity | length > 0
+  block:
+    - name: Make the drop-in directory of irqbalance.service
+      ansible.builtin.file:
+        path: /etc/systemd/system/irqbalance.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Tell irqbalance to keep off the interrupts of vfio-pci devices
+      ansible.builtin.copy:
+        src: irqbalance-vfio.conf
+        dest: /etc/systemd/system/irqbalance.service.d/vfio.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd
+        - Restart irqbalance
+
+    - name: Install the vfio-irq-affinity script
+      ansible.builtin.copy:
+        src: vfio-irq-affinity
+        dest: /usr/local/sbin/vfio-irq-affinity
+        owner: root
+        group: root
+        mode: "0755"
+      notify: Restart vfio-irq-affinity
+
+    - name: Write the devices and their CPUs
+      ansible.builtin.template:
+        src: vfio-irq-affinity.conf.j2
+        dest: /etc/vfio-irq-affinity.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install vfio-irq-affinity.service
+      ansible.builtin.copy:
+        src: vfio-irq-affinity.service
+        dest: /etc/systemd/system/vfio-irq-affinity.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Reload systemd
+        - Restart vfio-irq-affinity
+
 - name: Load the changed unit files
   ansible.builtin.meta: flush_handlers
 
@@ -42,3 +108,16 @@
     name: "nic-ring-tuning@{{ item }}.service"
     enabled: true
   loop: "{{ proxmox_base_nic_ring_interfaces }}"
+
+- name: Enable nic-eee-off for each interface
+  ansible.builtin.systemd_service:
+    name: "nic-eee-off@{{ item }}.service"
+    enabled: true
+  loop: "{{ proxmox_base_nic_eee_off_interfaces }}"
+
+- name: Enable and start vfio-irq-affinity.service
+  ansible.builtin.systemd_service:
+    name: vfio-irq-affinity.service
+    enabled: true
+    state: started
+  when: proxmox_base_vfio_irq_affinity | length > 0
