@@ -16,7 +16,11 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# AF_NETLINK is for unbound-control. It reads the addresses of the interfaces
+# (unbound.conf has an address with an interface name), and without netlink
+# it stops with "could not resolve interface names": the zones were fetched
+# but Unbound did not load them.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes

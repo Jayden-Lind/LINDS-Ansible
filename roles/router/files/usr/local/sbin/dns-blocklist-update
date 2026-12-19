@@ -1,66 +1,143 @@
 #!/bin/sh
 # Managed by LINDS-Ansible: roles/router/files/usr/local/sbin/dns-blocklist-update.
-# Fetches the DNS blocklists of /etc/unbound/blocklists into
-# /var/lib/unbound/rpz and makes Unbound load each one that changed.
-# dns-blocklist-update.timer runs it each day.
+# Fetches the DNS blocklists of /etc/unbound/blocklists and makes Unbound
+# load each zone that changed. dns-blocklist-update.timer runs it each day.
+#
+# Two sets of files in /var/lib/unbound/rpz:
+#   src/NAME.rpz   the list as it was downloaded
+#   NAME.rpz       the zone that Unbound loads: the list without the records
+#                  that an earlier list in the table has
+# Unbound asks the zones in the order of /etc/unbound/blocklist.conf (the
+# order of the table) and the first zone that has a name answers. Thus a
+# record that an earlier list has can never answer, and it is not loaded:
+# about a quarter of all records, 600 bytes of memory each. The first list
+# of the table is loaded whole.
+#
+# Unbound does not load a zone (unbound-control fails): the script ends with
+# an error, and the next run tries that zone again.
 #
 # A download that fails, or that has fewer names than the list's minimum,
-# changes nothing: Unbound keeps the list that it has. A list that was never
-# fetched gets an empty zone, so that Unbound starts. The zone file of a list
-# that is not in /etc/unbound/blocklists is removed.
+# changes nothing: the last good download stays. A list that was never
+# fetched gets an empty zone, so that Unbound starts. The files of a list
+# that is not in /etc/unbound/blocklists are removed.
 #
 #   dns-blocklist-update          fetch all lists
 #   dns-blocklist-update --init   only make the files that are missing (no download)
 set -u
 LISTS=/etc/unbound/blocklists
 DIR=/var/lib/unbound/rpz
+SRC=$DIR/src
 STATE=$DIR/state
 EMPTY='$TTL 300
 @ SOA localhost. root.localhost. 1 43200 3600 86400 300
   NS localhost.'
-mkdir -p "$DIR"
+mkdir -p "$DIR" "$SRC"
 [ -e "$DIR/allow.rpz" ] || printf '%s\n' "$EMPTY" > "$DIR/allow.rpz"
 failed=0
+
+# 1. The downloads.
+while read -r name minimum url; do
+    case "$name" in ''|'#'*) continue ;; esac
+    if [ ! -e "$DIR/$name.rpz" ]; then
+        # An empty zone needs no zone name ($ORIGIN) in its file.
+        printf '%s\n' "$EMPTY" > "$DIR/$name.rpz"
+    fi
+    [ "${1:-}" = --init ] && continue
+    tmp=$(mktemp "$SRC/.$name.XXXXXX")
+    if curl -sfL --max-time 180 --retry 2 -A dns-blocklist-update -o "$tmp" "$url"; then
+        count=$(grep -c 'CNAME' "$tmp")
+        if [ "$count" -ge "$minimum" ]; then
+            if cmp -s "$tmp" "$SRC/$name.rpz"; then
+                rm -f "$tmp"
+            else
+                chmod 644 "$tmp"; mv "$tmp" "$SRC/$name.rpz"
+            fi
+        else
+            echo "$name: the download has $count names, fewer than $minimum. The old list stays." >&2
+            rm -f "$tmp"; failed=1
+        fi
+    else
+        echo "$name: the download failed. The old list stays." >&2
+        rm -f "$tmp"; failed=1
+    fi
+done < "$LISTS"
+
+# 2. The zones. One awk reads the lists in the order of the table and writes
+# each one without the records whose name it has seen. A list that has no
+# download yet (the first run of this version failed for it) is read from
+# its zone file.
+if [ "${1:-}" != --init ]; then
+    inputs=
+    while read -r name minimum url; do
+        case "$name" in ''|'#'*) continue ;; esac
+        if [ -s "$SRC/$name.rpz" ]; then
+            inputs="$inputs $SRC/$name.rpz"
+        else
+            inputs="$inputs $DIR/$name.rpz"
+        fi
+    done < "$LISTS"
+    rm -f "$DIR"/.*.new
+    # shellcheck disable=SC2086  # the list names have no spaces
+    if [ -n "$inputs" ] && awk -v dir="$DIR" '
+        FNR == 1 {
+            if (out != "") close(out)
+            out = FILENAME; sub(/.*\//, "", out); sub(/\.rpz$/, "", out)
+            out = dir "/." out ".new"
+            printf "" > out
+        }
+        $1 !~ /^[;$]/ && toupper($2) == "CNAME" {
+            key = tolower($1)
+            if (key in seen) next
+            seen[key] = 1
+        }
+        { print > out }
+    ' $inputs; then
+        while read -r name minimum url; do
+            case "$name" in ''|'#'*) continue ;; esac
+            new=$DIR/.$name.new
+            file=$DIR/$name.rpz
+            [ -s "$new" ] || continue
+            if cmp -s "$new" "$file"; then
+                rm -f "$new"
+                # Unbound did not load this zone the last time: try again.
+                [ -e "$DIR/.$name.reload" ] || continue
+            else
+                chmod 644 "$new"; mv "$new" "$file"
+            fi
+            # The zone that the file is for: its $ORIGIN, or the file name.
+            zone=$(awk '$1 == "$ORIGIN" { sub(/\.$/, "", $2); print $2; exit }' "$file")
+            if error=$(unbound-control auth_zone_reload "${zone:-$name.rpz}" 2>&1); then
+                rm -f "$DIR/.$name.reload"
+                echo "$name: $(grep -c 'CNAME' "$file") names loaded"
+            else
+                : > "$DIR/.$name.reload"
+                echo "$name: Unbound did not load the zone. The next run tries again. $error" >&2
+                failed=1
+            fi
+        done < "$LISTS"
+    else
+        echo "The zones were not made (awk failed). The old zones stay." >&2
+        failed=1
+    fi
+    rm -f "$DIR"/.*.new
+fi
+
+# 3. For `router` and the metrics: the name, the size of the list as it was
+# downloaded and when it last changed.
 : > "$STATE.new"
 while read -r name minimum url; do
     case "$name" in ''|'#'*) continue ;; esac
-    file=$DIR/$name.rpz
-    if [ ! -e "$file" ]; then
-        # An empty zone needs no zone name ($ORIGIN) in its file.
-        printf '%s\n' "$EMPTY" > "$file"
-    fi
-    if [ "${1:-}" != --init ]; then
-        tmp=$(mktemp "$DIR/.$name.XXXXXX")
-        if curl -sfL --max-time 180 --retry 2 -A dns-blocklist-update -o "$tmp" "$url"; then
-            count=$(grep -c 'CNAME' "$tmp")
-            if [ "$count" -ge "$minimum" ]; then
-                if cmp -s "$tmp" "$file"; then
-                    rm -f "$tmp"
-                else
-                    chmod 644 "$tmp"; mv "$tmp" "$file"
-                    # The zone that the file is for: its $ORIGIN, or the file name.
-                    zone=$(awk '$1 == "$ORIGIN" { sub(/\.$/, "", $2); print $2; exit }' "$file")
-                    unbound-control auth_zone_reload "${zone:-$name.rpz}" > /dev/null 2>&1 || true
-                    echo "$name: $count names"
-                fi
-            else
-                echo "$name: the download has $count names, fewer than $minimum. The old list stays." >&2
-                rm -f "$tmp"; failed=1
-            fi
-        else
-            echo "$name: the download failed. The old list stays." >&2
-            rm -f "$tmp"; failed=1
-        fi
-    fi
-    # For `router` and the metrics: the name, its size and when it last changed.
+    file=$SRC/$name.rpz
+    [ -s "$file" ] || file=$DIR/$name.rpz
     echo "$name $(grep -c 'CNAME' "$file") $(stat -c %Y "$file")" >> "$STATE.new"
 done < "$LISTS"
-# A list that was removed from the table: its zone file goes. allow.rpz is
-# the zone of `router unblock` and stays.
-for file in "$DIR"/*.rpz; do
+# A list that was removed from the table: its files go. allow.rpz is the
+# zone of `router unblock` and stays.
+for file in "$DIR"/*.rpz "$SRC"/*.rpz; do
+    [ -e "$file" ] || continue
     name=$(basename "$file" .rpz)
     [ "$name" = allow ] && continue
-    grep -q "^$name " "$STATE.new" || rm -f "$file"
+    grep -q "^$name " "$STATE.new" || rm -f "$file" "$DIR/.$name.reload"
 done
 mv "$STATE.new" "$STATE"
 chmod 644 "$STATE"
