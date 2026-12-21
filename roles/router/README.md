@@ -452,17 +452,29 @@ rules).
   | `wireguard-tools`, `mtr-tiny` | trixie-backports, same pin | Newer `wg` and `mtr` |
   | `frr`, `frr-pythontools` | `deb.frrouting.org`, component `frr-stable` | The newest FRR release, not 10.3 |
   | `isc-kea-dhcp4`, `isc-kea-dhcp-ddns`, `isc-kea-hooks` | ISC's `kea-3-2` repository on Cloudsmith | Kea 3.2, not 2.6 |
-  | `lldpd` | openSUSE Build Service, `home:vbernat` (the lldpd author) | 1.0.22, not 1.0.18 |
+  | `lldpd` | openSUSE Build Service, `home:vbernat` (the lldpd author) | 1.0.23, not 1.0.18 |
 
   The signing keys are in `files/etc/apt/keyrings/`. A new key needs a
-  commit. The `lldpd-obs.asc` key expires on 2027-01-05. `frr-stable`
-  moves to the next major release when FRR makes one, and an upgrade run
-  then installs it: read the FRR release notes before the run. ISC makes
-  one repository for each stable series. To move to the next series, change
-  the name in `isc-kea.sources`. strongSwan, nftables, iproute2 and Unbound
-  stay on Debian 13 (Unbound gets its updates from Debian security). The
-  PowerDNS repository served pdns-recursor until Unbound replaced it on
-  2026-10-22; the role removes it from the box.
+  commit. If apt cannot read a repository, a normal run on a router that
+  has these packages shows a warning and goes on with the package lists
+  that it has. A new router, a change of the sources or the keys, and an
+  upgrade run stop.
+
+  The `lldpd-obs.asc` key ends on 2027-01-05. Nothing stops on that day:
+  the apt of Debian 13 (`sqv`) accepts a signature that was made before
+  the end of the key. The router cannot read the repository after the next
+  release of lldpd, until the extended key is in the role. An extended key
+  can refuse an older signature. Test it on Debian 13 before you commit it,
+  with `Release` and `Release.gpg` from the repository:
+  `sqv --keyring <new key> Release.gpg Release`.
+
+  `frr-stable` moves to the next major release when FRR makes one, and an
+  upgrade run then installs it: read the FRR release notes before the run.
+  ISC makes one repository for each stable series. To move to the next
+  series, change the name in `isc-kea.sources`. strongSwan, nftables,
+  iproute2 and Unbound stay on Debian 13 (Unbound gets its updates from
+  Debian security). The PowerDNS repository served pdns-recursor until
+  Unbound replaced it on 2026-10-22; the role removes it from the box.
 * **ISC's Kea replaces Debian's.** The packages and the services have
   different names (`isc-kea-dhcp4-server`, not `kea-dhcp4-server`). The
   binaries, `/etc/kea`, `/var/lib/kea` and the `_kea` user are the same.

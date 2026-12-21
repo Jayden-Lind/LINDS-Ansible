@@ -20,14 +20,7 @@
     dest: /etc/needrestart/conf.d/50-router.conf
     mode: '0644'
 
-- name: unattended-upgrades (security origins only)
-  ansible.builtin.apt:
-    name: unattended-upgrades
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
-
-- name: unattended-upgrades policy
+- name: unattended-upgrades policy (security origins only)
   ansible.builtin.copy:
     src: "etc/apt/apt.conf.d/{{ item }}"
     dest: "/etc/apt/apt.conf.d/{{ item }}"
@@ -112,6 +105,7 @@
     dest: "/etc/apt/keyrings/{{ item }}"
     mode: '0644'
   loop: [frrouting.gpg, isc-kea.asc, lldpd-obs.asc]
+  register: router_apt_vendor_keys
 
 - name: Vendor repositories
   ansible.builtin.copy:
@@ -131,17 +125,39 @@
     - /etc/apt/sources.list.d/powerdns-recursor.sources
     - /etc/apt/keyrings/powerdns.asc
 
-# The apt tasks below skip the refresh while the cache is less than an hour
-# old. A new source must be read before them.
-- name: apt cache refresh (sources changed)
+- name: Vendor packages installed?
+  ansible.builtin.command: dpkg-query -W frr isc-kea-dhcp4 lldpd
+  register: router_apt_vendor_packages
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# The only read of the package lists in this role. The module fails if apt
+# cannot read one of the repositories: its server is down, or its signature
+# is not good. A router that has the vendors' packages then goes on with the
+# lists that it has, so that a firewall change does not wait for a vendor.
+# The play stops on a new router (it would get Debian's older FRR, Kea and
+# lldpd), after a change of the sources or the keys, and in an upgrade run.
+- name: Read the package lists
   ansible.builtin.apt:
     update_cache: true
-  when: (router_apt_backports_source is changed) or (router_apt_vendor_sources is changed)
+    cache_valid_time: "{{ 0 if router_apt_sources_changed else 3600 }}"
+  register: router_apt_lists
+  changed_when: false
+  failed_when:
+    - router_apt_lists is failed
+    - >-
+      router_apt_vendor_packages.rc != 0
+      or router_apt_sources_changed
+      or router_apt_upgrade | bool
+  vars:
+    router_apt_sources_changed: >-
+      {{ router_apt_backports_source is changed
+         or router_apt_vendor_keys is changed
+         or router_apt_vendor_sources is changed }}
 
 - name: apt full-upgrade
   ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
     upgrade: full
     autoremove: true
   # | bool: `-e router_apt_upgrade=true` arrives as the string "true", and
@@ -150,14 +166,13 @@
 
 - name: Router packages
   ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
     name:
       - linux-image-cloud-amd64   # the image's kernel flavour, see the note below
       # The package behind conf.d/50-router.conf above. It was missing from
       # this list until 2026-10, so that file configured nothing and no daemon
       # was restarted after an unattended library update.
       - needrestart
+      - unattended-upgrades       # its policy is above
       - nftables
       - frr
       - frr-pythontools           # frr-reload.py behind `systemctl reload frr`
