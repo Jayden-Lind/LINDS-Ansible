@@ -1,10 +1,10 @@
 # jump.yml
 
 The playbook hardens the jump host `jd-jump-01` and removes the packages
-that a VM does not use. It applies four parts of the role `common`: the
-hardening, the trim, the kernel command line and the log forwarding. It does
-not apply the other parts of the role. It also applies the role
-`linux_audit`.
+that a VM does not use. It applies five parts of the role `common`: the
+hardening, the trim, the kernel command line, the LINDS CA and the log
+forwarding. It does not apply the other parts of the role. It also applies
+the role `linux_audit`.
 
 ## Before you start
 
@@ -21,7 +21,8 @@ change before you merge it, or to apply a change by hand.
 1. Run `ansible-playbook playbooks/jump.yml --check --diff`.
 2. Run `ansible-playbook playbooks/jump.yml`.
 3. To apply one part, add `--tags hardening`, `--tags trim`,
-   `--tags kernel-cmdline`, `--tags logs` or `--tags audit`.
+   `--tags kernel-cmdline`, `--tags certificates`, `--tags logs` or
+   `--tags audit`.
 
 ## What it changes
 
@@ -30,6 +31,9 @@ change before you merge it, or to apply a change by hand.
   manual pages), because the host is for interactive work.
 - See "Hardening" and "Trim" in
   [roles/common/README.md](../roles/common/README.md).
+- `/usr/local/share/ca-certificates/LINDS-CA.crt`: the LINDS CA is in the
+  trust store. Terraform and Packer use it to check the certificates of the
+  Proxmox hosts.
 - `/etc/rsyslog.d/90-remote.conf`: rsyslog sends every log line to Alloy in
   the cluster (`common_rsyslog_remote_line`), which writes it to Loki. The
   lines have the host name `jd-jump-01`. The security alerts on SSH logins,
