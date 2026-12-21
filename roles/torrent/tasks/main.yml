@@ -14,15 +14,11 @@
     group: "{{ torrent_user }}"
     mode: "0755"
 
-- name: Include JD
-  ansible.builtin.include_tasks:
-    file: jd.yml
-  when: inventory_hostname in groups['jd_torrent']
+- name: Deploy qBittorrent configuration
+  ansible.builtin.include_tasks: config.yml
 
-- name: Include LINDS
-  ansible.builtin.include_tasks:
-    file: linds.yml
-  when: inventory_hostname in groups['linds_torrent']
+- name: Mount the NAS
+  ansible.builtin.include_tasks: nas.yml
 
 - name: Apply torrenting VM sysctl/kernel tuning
   ansible.builtin.include_tasks: sysctl.yml

@@ -13,16 +13,12 @@ traffic.
    which holds the resume data of every torrent) to the new home and gives it
    to the account. The copy in `/root` stays.
 3. Makes `torrent_config_dir`.
-4. Compares the qBittorrent configuration with the file in the role (content
-   only), and `categories.json` with `torrent_categories` if that is set. If
-   either is different, it stops the service and writes the file. Hosts in
-   `jd_torrent` get `files/qBittorrent.conf`; hosts in `linds_torrent` get
-   `files/qBittorrent_linds.conf`. Both files are in the vault.
-5. Mounts the NAS at `/mnt/nas` and keeps it in `/etc/fstab`:
-   - `jd_torrent`: `jd-truenas-01.linds.com.au:/mnt/HDD` (the storage address
-     of `jd-proxmox-02`), NFS 4 with `nconnect=4` and `soft`.
-   - `linds_torrent`: `{{ torrent_nfs_server }}:{{ torrent_nfs_path }}`, NFS 4.2
-     with `soft`.
+4. Compares the qBittorrent configuration with `files/{{ torrent_config_src }}`
+   (content only, without the list of tags), and `categories.json` with
+   `torrent_categories` if that is set. If either is different, it stops the
+   service and writes the file. The configuration files are in the vault.
+5. Mounts `{{ torrent_nfs_server }}:{{ torrent_nfs_path }}` at `/mnt/nas` and
+   keeps it in `/etc/fstab`.
 6. Writes `torrent_sysctl_settings` to `torrent_sysctl_file` and applies them.
 7. Sets the NFS client RPC slot count in `/etc/modprobe.d/sunrpc.conf`. If the
    `sunrpc` module is loaded, it also sets the running value.
@@ -41,7 +37,8 @@ traffic.
 
 ## Variables
 
-The defaults are in `defaults/main.yml`.
+The defaults are in `defaults/main.yml`. The values of each site are in
+`inventory/media.yml`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -50,17 +47,17 @@ The defaults are in `defaults/main.yml`.
 | `torrent_home` | `/root`, or `/var/lib/<torrent_user>` | The account's home, which holds the profile. |
 | `torrent_service_name` | `qbittorrent-nox@<torrent_user>.service` | The qBittorrent service. |
 | `torrent_config_dir` | `<torrent_home>/.config/qBittorrent` | The directory of `qBittorrent.conf` and `categories.json`. |
+| `torrent_config_src` | set for each site | The file in `files/` with the qBittorrent configuration of the site. |
+| `torrent_nfs_server`, `torrent_nfs_path`, `torrent_nfs_options` | set for each site | The media share of the NAS, and its mount options. |
 | `torrent_categories` | `{}` | `{name: {save_path}}` for `categories.json`. Empty: the file is not changed. |
 | `torrent_sysctl_file` | `/etc/sysctl.d/99-torrent.conf` | The sysctl file. |
 | `torrent_sysctl_settings` | see `defaults/main.yml` | The network buffer, TCP and dirty-page settings. |
 | `torrent_sunrpc_modprobe_file` | `/etc/modprobe.d/sunrpc.conf` | The file for the RPC slot setting. |
 | `torrent_sunrpc_slot_table_entries` | `"64"` | The first NFS RPC slot count. The kernel default is 2. |
 
-`inventory/media.yml` sets `torrent_nfs_server`, `torrent_nfs_path`, `torrent_user` and
-`torrent_categories` for `linds_torrent`. Its downloads go to
-`/mnt/nas/downloads/<category>`, which no Plex library contains. Radarr and
-Sonarr hardlink them into the libraries (LINDS-Kubernetes mounts the same
-share at `/mnt/nas`).
+The downloads of `linds_torrent` go to `/mnt/nas/downloads/<category>`, which
+no Plex library contains. Radarr and Sonarr hardlink them into the libraries
+(LINDS-Kubernetes mounts the same share at `/mnt/nas`).
 
 ## How to use it
 
@@ -104,13 +101,7 @@ last deploy. On the host, find the cause with
 `linds-ansible-deploy --retry --only media` on `jd-jump-01`.
 
 **NOTE:** qBittorrent keeps its list of tags in its configuration file
-(`Session\Tags`). qbit_manage and the `in-library` tag change that list. The
-file in the role holds the list that qbit_manage makes now. If qbit_manage
-adds a tag, the file on the host differs from the file in the role:
-
-- The deploy on merge stops for `torrent` and does not write the file. Copy
-  the file from the host to the role again (see the CAUTION above).
-- A run by hand stops qBittorrent and writes the file in the role, without
-  the new tag. This is safe: the torrents keep their tags, the categories do
-  not change (no data moves), and qbit_manage adds its tags again on its next
-  run.
+(`Session\Tags`), and qbit_manage adds a tag to it when it needs one. That
+list belongs to the host. The role does not compare it, and it keeps the list
+of the host when it writes the file. Only a new host gets the list that is in
+the file of the role.
