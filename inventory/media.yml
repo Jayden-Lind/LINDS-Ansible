@@ -19,14 +19,22 @@ torrent:
     jd_torrent:
       hosts:
         jd-torrent-01.linds.com.au:
+      vars:
+        torrent_config_src: qBittorrent.conf
+        # The storage address of jd-proxmox-02.
+        torrent_nfs_server: jd-truenas-01.linds.com.au
+        torrent_nfs_path: /mnt/HDD
+        torrent_nfs_options: defaults,rsize=1048576,wsize=1048576,noatime,nconnect=4,soft
     linds_torrent:
       hosts:
         # VM 105 on linds-proxmox-01, on VLAN 36.
         linds-torrent-02:
           ansible_host: 10.0.36.2
       vars:
+        torrent_config_src: qBittorrent_linds.conf
         torrent_nfs_server: linds-truenas-01.linds.com.au
         torrent_nfs_path: /mnt/ZFS_NAS
+        torrent_nfs_options: vers=4.2,soft
         # qBittorrent runs as this system account, not root. The NAS maps
         # every NFS client to its media user anyway (inventory/nas.yml),
         # so this is about the host, not file ownership.

@@ -5,18 +5,17 @@
 # in-memory settings over the file we just deployed, silently reverting it.
 # main.yml runs service.yml after this, which starts the service again.
 
-# Compare the content only. qBittorrent saves the file with its own mode
-# (0644), so a mode check would stop the service on every run.
-# diff: false here and below: the file comes from the vault (it holds the web
-# UI password hash), and --diff, which the deploy tool uses, would print it.
-- name: Check whether the qBittorrent config needs updating
+# no_log here and diff: false below: the file comes from the vault (it holds
+# the web UI password hash), and --diff, which the deploy tool uses, would
+# print it.
+- name: Read the qBittorrent config of the host
   become: true
-  ansible.builtin.copy:
-    src: "{{ torrent_config_src }}"
-    dest: "{{ torrent_config_dir }}/qBittorrent.conf"
-  check_mode: true
-  diff: false
-  register: torrent_config_check
+  ansible.builtin.slurp:
+    src: "{{ torrent_config_dir }}/qBittorrent.conf"
+  register: torrent_config_now
+  # A new host has no file yet.
+  failed_when: torrent_config_now is failed and 'not found' not in torrent_config_now.msg
+  no_log: true
 
 # qBittorrent writes categories.json with four-space indents and sorted keys,
 # as to_nice_json does, so a file it has rewritten still compares equal.
@@ -29,30 +28,51 @@
   register: torrent_categories_check
   when: torrent_categories | length > 0
 
-- name: Stop qBittorrent before rewriting its config
-  become: true
-  ansible.builtin.service:
-    name: "{{ torrent_service_name }}"
-    state: stopped
-  when: torrent_config_check is changed or torrent_categories_check is changed
+# The list of tags in the file (Session\Tags) is state of the host, not a
+# setting: qbit_manage adds a tag when it needs one. The role compares the
+# files without that line, and keeps the line of the host when it writes.
+# It compares the content only. qBittorrent saves the file with its own mode
+# (0644), so a mode check would stop the service on every run.
+- name: Write the files that are different
+  vars:
+    torrent_tags_line: '(?m)^Session\\Tags=.*\n'
+    # In double quotes: Ansible does not make a new line of the \n in a
+    # string inside {{ }}.
+    torrent_tags_section: "[BitTorrent]\n"
+    torrent_config_host: "{{ torrent_config_now.content | default('') | b64decode }}"
+    torrent_config_role: "{{ lookup('ansible.builtin.file', torrent_config_src, rstrip=false) }}"
+    torrent_config_differs: >-
+      {{ torrent_config_host | regex_replace(torrent_tags_line, '')
+         != torrent_config_role | regex_replace(torrent_tags_line, '') }}
+    torrent_tags_host: "{{ torrent_config_host | regex_findall(torrent_tags_line) | join }}"
+  block:
+    - name: Stop qBittorrent before rewriting its config
+      become: true
+      ansible.builtin.service:
+        name: "{{ torrent_service_name }}"
+        state: stopped
+      when: torrent_config_differs or torrent_categories_check is changed
 
-- name: Deploy qBittorrent config
-  become: true
-  ansible.builtin.copy:
-    src: "{{ torrent_config_src }}"
-    dest: "{{ torrent_config_dir }}/qBittorrent.conf"
-    owner: "{{ torrent_user }}"
-    group: "{{ torrent_user }}"
-    mode: "0600"
-  diff: false
-  when: torrent_config_check is changed
+    - name: Deploy qBittorrent config
+      become: true
+      ansible.builtin.copy:
+        content: >-
+          {{ torrent_config_role if torrent_config_host == '' else
+             torrent_config_role | regex_replace(torrent_tags_line, '')
+             | replace(torrent_tags_section, torrent_tags_section ~ torrent_tags_host) }}
+        dest: "{{ torrent_config_dir }}/qBittorrent.conf"
+        owner: "{{ torrent_user }}"
+        group: "{{ torrent_user }}"
+        mode: "0600"
+      diff: false
+      when: torrent_config_differs
 
-- name: Deploy the categories
-  become: true
-  ansible.builtin.copy:
-    content: "{{ torrent_categories | to_nice_json(indent=4) }}\n"
-    dest: "{{ torrent_config_dir }}/categories.json"
-    owner: "{{ torrent_user }}"
-    group: "{{ torrent_user }}"
-    mode: "0644"
-  when: torrent_categories_check is changed
+    - name: Deploy the categories
+      become: true
+      ansible.builtin.copy:
+        content: "{{ torrent_categories | to_nice_json(indent=4) }}\n"
+        dest: "{{ torrent_config_dir }}/categories.json"
+        owner: "{{ torrent_user }}"
+        group: "{{ torrent_user }}"
+        mode: "0644"
+      when: torrent_categories_check is changed

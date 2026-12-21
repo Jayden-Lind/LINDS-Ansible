@@ -1,9 +1,6 @@
 ---
-- name: Deploy qBittorrent configuration
-  ansible.builtin.include_tasks: config.yml
-  vars:
-    torrent_config_src: qBittorrent_linds.conf
-
+# The media share of the NAS at the site. The inventory gives the server, the
+# path and the options (inventory/media.yml).
 - name: Create nas directory
   ansible.builtin.file:
     path: /mnt/nas
@@ -15,6 +12,6 @@
     path: /mnt/nas
     src: "{{ torrent_nfs_server }}:{{ torrent_nfs_path }}"
     fstype: nfs4
-    opts: vers=4.2,soft
+    opts: "{{ torrent_nfs_options }}"
     state: mounted
     boot: true
