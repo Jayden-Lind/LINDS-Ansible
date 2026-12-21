@@ -473,14 +473,12 @@ rules).
   ISC makes one repository for each stable series. To move to the next
   series, change the name in `isc-kea.sources`. strongSwan, nftables,
   iproute2 and Unbound stay on Debian 13 (Unbound gets its updates from
-  Debian security). The PowerDNS repository served pdns-recursor until
-  Unbound replaced it on 2026-10-22; the role removes it from the box.
+  Debian security).
 * **ISC's Kea replaces Debian's.** The packages and the services have
   different names (`isc-kea-dhcp4-server`, not `kea-dhcp4-server`). The
   binaries, `/etc/kea`, `/var/lib/kea` and the `_kea` user are the same.
-  The role purges Debian's Kea packages, because their AppArmor profiles
-  name the same binaries. Kea 3 accepts control sockets only under
-  `/var/run/kea`.
+  Do not install Debian's Kea packages: their AppArmor profiles name the
+  same binaries. Kea 3 accepts control sockets only under `/var/run/kea`.
 * **`systemctl reload frr` can attach a new route-map before it exists.**
   frr-reload adds the `neighbor ... route-map NAME in` line before the
   `route-map NAME` lines, and FRR denies everything through a route-map that
@@ -587,7 +585,7 @@ rules).
   VLAN 99 has no mobile service (below), so JD runs with one WAN:
   `router_failover: false`, no `wan-failover`, and networkd installs the
   default route from wan0's DHCP lease (`UseGateway=yes`, as at LINDS).
-  `failover_off.yml` removes the daemon, its files and its routes. Still in
+  The daemon, its files and its routes are not on the router. Still in
   place for a backup later: VLAN 99 (`lan0.99`; the modem stays reachable at
   192.168.0.1), table 1002, the NAT and firewall rules for `lan0.99`, and
   JD's `wan-failover.json`. To bring a working backup back: set

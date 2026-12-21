@@ -32,12 +32,6 @@
     components: main
     signed_by: /etc/apt/keyrings/plexmediaserver.v2.gpg
 
-# The same repository as one line, as apt_repository wrote it.
-- name: Remove the old form of the repository
-  ansible.builtin.file:
-    path: /etc/apt/sources.list.d/plex.list
-    state: absent
-
 - name: Install Plex Media Server
   ansible.builtin.apt:
     name: plexmediaserver

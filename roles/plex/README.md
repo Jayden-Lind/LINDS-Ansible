@@ -17,9 +17,6 @@ systemd automounts. It is for Debian and Ubuntu hosts.
    the option `x-systemd.automount`. systemd mounts a share when a program
    first opens its path, and unmounts it after `plex_mount_idle_timeout`
    seconds without use. No daemon is necessary for this.
-6. If the host has autofs (the role used it until 2026-11): stops Plex Media
-   Server, removes autofs and its maps, makes the mounts as above, and starts
-   Plex Media Server again.
 
 | Mount | Source | Type |
 | --- | --- | --- |
@@ -57,10 +54,6 @@ findmnt -t nfs4,cifs
 ```
 
 ## Safety
-
-**NOTE:** On a host that has autofs, the role stops Plex Media Server while it
-moves the mounts (less than one minute). If Plex scans a library while a
-folder under `/mnt/` is empty, it can remove the library items.
 
 **NOTE:** If a share cannot be mounted, a program that opens its path gets an
 error. It does not see an empty folder.

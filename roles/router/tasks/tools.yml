@@ -37,13 +37,6 @@
     state: directory
     mode: '0755'
 
-# Until 2026-11-27 the list was Suricata's.
-- name: Unblock list moved from /etc/suricata
-  ansible.builtin.command: mv /etc/suricata/unblock.list /etc/router/unblock.list
-  args:
-    creates: /etc/router/unblock.list
-    removes: /etc/suricata/unblock.list
-
 - name: Unblock list (made once, then `router unblock` keeps it)
   ansible.builtin.copy:
     dest: /etc/router/unblock.list
