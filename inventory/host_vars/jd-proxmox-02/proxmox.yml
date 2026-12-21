@@ -81,11 +81,3 @@ proxmox_sanoid_optout:
   # wholesale on every Valheim patch. The world is the OTHER valheim
   # zvol (pvc-95d1127b, ~66M) and stays on dailies.
   - VM/truenas-nas/k8s-iscsi/v/pvc-8a4d142e-81a0-42b0-a61b-73229e7ff2e2
-
-# The only container here was the S3 server, and LINDS-Terraform/bootstrap
-# owns it: it sets the environment (the root credentials) and re-adopts
-# the container through an import block. Listing it here as well put two
-# writers on the same /etc/pve/lxc/<id>.conf, and this entry, still
-# describing MinIO (LXC 106, retired 2026-10-17), would have restarted
-# it with the address versitygw (LXC 107) now uses.
-proxmox_lxc_containers: []

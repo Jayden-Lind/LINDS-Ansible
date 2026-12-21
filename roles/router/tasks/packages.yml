@@ -115,16 +115,6 @@
   loop: [frrouting.sources, isc-kea.sources, lldpd.sources]
   register: router_apt_vendor_sources
 
-# PowerDNS's repository served pdns-recursor until Unbound (Debian's own)
-# replaced it on 2026-10-22 (dns.yml).
-- name: PowerDNS repository removed
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/apt/sources.list.d/powerdns-recursor.sources
-    - /etc/apt/keyrings/powerdns.asc
-
 - name: Vendor packages installed?
   ansible.builtin.command: dpkg-query -W frr isc-kea-dhcp4 lldpd
   register: router_apt_vendor_packages
@@ -205,29 +195,6 @@
       - vnstat
       - qemu-guest-agent
     state: present
-
-# Debian's Kea packages, replaced by ISC's (above). apt removes them when it
-# installs ISC's. Purge also deletes their AppArmor profiles: these name the
-# same binaries (/usr/sbin/kea-dhcp4) and would confine ISC's Kea.
-- name: Debian's Kea packages purged
-  ansible.builtin.apt:
-    name: [kea-dhcp4-server, kea-dhcp-ddns-server, kea-common]
-    state: absent
-    purge: true
-
-# Nothing reads the routers over SNMP: Prometheus scrapes the exporters
-# (node, FRR, smokeping). The agent answered each private address with the
-# community "public", so it is removed, with its firewall rule (rule 10).
-- name: snmpd purged
-  ansible.builtin.apt:
-    name: snmpd
-    state: absent
-    purge: true
-
-- name: snmpd sandbox drop-in removed
-  ansible.builtin.file:
-    path: /etc/systemd/system/snmpd.service.d
-    state: absent
 
 # The cloud kernel of the genericcloud image has all that a virtio router
 # needs. router_kernel_backports moves it to the backports version.

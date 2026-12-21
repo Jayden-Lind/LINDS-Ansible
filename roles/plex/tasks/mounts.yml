@@ -10,49 +10,6 @@
       - cifs-utils
     state: present
 
-# The role used autofs for these mounts until 2026-11. These tasks move a
-# host from autofs to systemd. They do nothing on a host without autofs.
-- name: Find autofs
-  ansible.builtin.stat:
-    path: /usr/sbin/automount
-  register: plex_autofs
-
-- name: Move the mounts from autofs to systemd
-  when: plex_autofs.stat.exists
-  block:
-    # Between the two, a folder under /mnt/ is empty for a moment. If Plex
-    # scans a library then, it can remove the library items.
-    - name: Stop Plex Media Server for the move
-      ansible.builtin.service:
-        name: plexmediaserver
-        state: stopped
-
-    - name: Stop autofs
-      ansible.builtin.service:
-        name: autofs
-        state: stopped
-        enabled: false
-
-    - name: Remove autofs
-      ansible.builtin.apt:
-        name: autofs
-        state: absent
-        purge: true
-        autoremove: true
-
-    # The map of the shares holds the SMB password.
-    - name: Find the autofs maps of the role
-      ansible.builtin.find:
-        paths: /etc
-        patterns: auto.linds_plex_mount_*
-      register: plex_autofs_maps
-
-    - name: Remove the autofs maps of the role
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop: "{{ (plex_autofs_maps.files | map(attribute='path') | list) + ['/etc/auto.master.d'] }}"
-
 # /etc/fstab is readable by all users, so the SMB password is in a file that
 # only root reads.
 - name: Write the SMB account
@@ -102,9 +59,3 @@
   loop_control:
     label: "{{ item.path }}"
   when: not ansible_check_mode
-
-- name: Start Plex Media Server after the move
-  ansible.builtin.service:
-    name: plexmediaserver
-    state: started
-  when: plex_autofs.stat.exists

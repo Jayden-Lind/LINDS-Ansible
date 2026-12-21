@@ -2,8 +2,7 @@
 # Unbound, the DNS forwarder for the LAN and the VLANs. The site's
 # files/<router_site>/etc/unbound/unbound.conf says what it does and why.
 # The unit is masked while the package installs so the daemon's first start
-# never runs with Debian's config. It replaced pdns-recursor on 2026-10-22;
-# the last tasks remove that.
+# never runs with Debian's config.
 
 - name: unbound installed?
   ansible.builtin.command: dpkg-query -W -f '${Status}' unbound
@@ -83,19 +82,6 @@
 - name: Unmask unbound (config in place)
   ansible.builtin.command: systemctl unmask unbound.service
   when: "'install ok installed' not in router_dns_pkg.stdout"
-
-# pdns-recursor listened on the same addresses: it goes before unbound
-# starts. Its repository goes in packages.yml.
-- name: pdns-recursor purged (replaced by unbound)
-  ansible.builtin.apt:
-    name: pdns-recursor
-    state: absent
-    purge: true
-
-- name: pdns-recursor config gone
-  ansible.builtin.file:
-    path: /etc/powerdns
-    state: absent
 
 - name: unbound enabled
   ansible.builtin.systemd_service:

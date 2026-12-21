@@ -71,9 +71,6 @@ proxmox_sanoid_policies: []
 # longer exists is reported and left alone, never created.
 proxmox_sanoid_optout: []
 
-# LXC containers (override in inventory)
-proxmox_lxc_containers: []
-
 # Sanoid retention templates -- shared across hosts
 proxmox_sanoid_templates:
   ssd_short:
