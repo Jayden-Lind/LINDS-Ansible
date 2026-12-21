@@ -142,8 +142,8 @@ with `-e bootstrap_address=<address>`.
   October 2026).
 - `linds-dc2` reports that Windows is not activated. The other servers were
   not checked.
-- On the LINDS host, VM 102 (`LINDS-DC-old`) must stay. It owns the NAS disk
-  that VM 113 (`linds-dc`) uses. Do not start it. Its own system disk (74 GB
-  used) can go. VM 110 (`LINDS-DC2-old`) is off and can go.
+- On the LINDS host, VM 102 (`LINDS-DC-old`) and VM 110 (`LINDS-DC2-old`) are
+  off and can go. Do not start them. Since 22 December 2026, VM 102 has only
+  its old system disk: VM 113 (`linds-dc`) owns the NAS disk.
 - `E:\server\old_backup` on `linds-dc` holds 248 GB of Veeam backups from
   2019 to 2021, of hosts that do not exist.

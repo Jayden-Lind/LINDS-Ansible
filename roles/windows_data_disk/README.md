@@ -1,8 +1,8 @@
 # windows_data_disk
 
 The role attaches the data disks of a Windows server to its VM, on the
-Proxmox host. A data disk belongs to another VM, so a rebuild of the server
-cannot delete it.
+Proxmox host. The disk can belong to that VM, or to another VM (attach by
+reference, for example during a rebuild).
 
 ## What it does
 
@@ -32,9 +32,9 @@ windows_vm:
   id: 113                          # VM ID of the server
   data_disks:
     - slot: scsi1
-      volume: NAS:vm-102-disk-0    # owned by VM 102
+      volume: NAS:vm-113-disk-0    # owned by VM 113
       options: backup=0,cache=none,discard=on,iothread=1
-      never_running_with: [102, 104]
+      never_running_with: []       # the VM IDs of others that have this disk
 ```
 
 ## How to use it
@@ -48,7 +48,9 @@ The role refuses to attach a disk in that case, but nothing stops a person
 from starting a VM by hand.
 
 **WARNING:** Do not delete the VM that owns a volume. Proxmox deletes the
-volumes that carry the ID of the VM.
+volumes that carry the ID of the VM. Both file servers own their data disk:
+before you delete such a VM, move the disk to the new VM (see
+[replace-a-file-server.md](../../docs/windows/runbooks/replace-a-file-server.md)).
 
 ## Known problems
 
