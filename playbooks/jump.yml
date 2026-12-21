@@ -1,7 +1,7 @@
 ---
-# The jump host: the hardening, the trim, the kernel command line and the
-# log forwarding of the role `common`, and the audit rules of the role
-# `linux_audit`.
+# The jump host: the hardening, the trim, the kernel command line, the LINDS
+# CA and the log forwarding of the role `common`, and the audit rules of the
+# role `linux_audit`.
 #
 #   ansible-playbook playbooks/jump.yml --check --diff
 #
@@ -43,6 +43,16 @@
         apply:
           tags: [kernel-cmdline]
       tags: [kernel-cmdline]
+
+    # Terraform and Packer run here. They read the trust store of the host to
+    # check the certificates of the Proxmox hosts.
+    - name: Trust the LINDS CA
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: certificates.yml
+        apply:
+          tags: [certificates]
+      tags: [certificates]
 
     # The jump host holds the keys to every other host, so its logins and
     # its sudo commands must be in Loki as those of the other hosts are.
