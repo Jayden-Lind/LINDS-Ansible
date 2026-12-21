@@ -13,9 +13,10 @@
 # Read playbooks/windows.md before you use it.
 
 # One server at a time. If a server fails, the next one stays as it was.
+# A check changes nothing, so it looks at all the servers at the same time.
 - name: Each server
   hosts: windows_managed
-  serial: 1
+  serial: "{{ ansible_check_mode | ternary('100%', 1) }}"
   gather_facts: false
   tasks:
     - name: Apply the baseline
