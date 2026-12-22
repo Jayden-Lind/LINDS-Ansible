@@ -262,5 +262,8 @@ The commands are in `~/.local/state/linds-ansible-deploy/repo/deploy/`.
   `jd-jump-01`. The next run tries again.
 - **"kinit -f -k failed"**: the keytab does not match the account. Make sure
   that the account is enabled, then make the keytab again and run `--retry`.
+- **"cannot connect to ..."**: the host does not answer. If it stops in the
+  middle of a run, the run stops about 5 minutes later, and the deploy of the
+  other hosts continues. When the host is back, run `--retry`.
 - **"the apply failed"**: read the output in `logs/`. Fix the cause, then run
   `--retry`.
