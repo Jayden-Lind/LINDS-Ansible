@@ -125,10 +125,10 @@ To change the password:
 To stop the access of the deploy, disable the account in the domain and
 remove the keytab.
 
-**NOTE:** A check of `windows.yml` takes 20 to 30 minutes. A merge that
+**NOTE:** A check of `windows.yml` takes about 20 minutes. A merge that
 changes nothing on the servers needs one check. A merge that changes
-something takes 70 to 95 minutes: two checks, then the apply, which does one
-server at a time.
+something takes about 70 minutes: two checks, then the apply, which does one
+server at a time and takes about 30 minutes.
 
 ## Why the runner is in a private repository
 
