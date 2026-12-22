@@ -1,0 +1,13 @@
+{{ ansible_managed | comment }}
+# LINDS-Ansible roles/linux_audit. auditd starts the program and gives it
+# each record. The program starts the syslog plugin of the package and gives
+# it the records that are not a part of a program start. It writes one
+# syslog line for each command that a person typed (program name
+# audit-commands). syslog.conf has "active = no": with the two files active,
+# each record goes to syslog two times.
+active = yes
+direction = out
+path = /usr/local/sbin/linds-audit-commands
+type = always
+args = {{ linux_audit_commands_key }} /sbin/audisp-syslog LOG_INFO
+format = string

@@ -1,7 +1,9 @@
 ---
 # auditd records each change to the files that let someone log in, become
 # root or start a program by itself. Its syslog plugin gives the records to
-# rsyslog, which sends them to Loki with the other logs of the host.
+# rsyslog, which sends them to Loki with the other logs of the host. The
+# records of program starts stay on the host: for them, syslog gets one line
+# for each command that a person typed.
 
 - name: Install auditd
   ansible.builtin.apt:
@@ -65,13 +67,49 @@
     - linux_audit_load_again_after | length > 0
   register: linux_audit_unit
 
-# The package has the plugin, with "active = no".
-- name: Send the audit records to syslog
+# The package has the plugin, with "active = no". With commands, the program
+# below starts it: this file then stays off, or each record goes to syslog
+# two times.
+- name: Set if auditd starts the syslog plugin directly
   ansible.builtin.lineinfile:
     path: /etc/audit/plugins.d/syslog.conf
     regexp: '^active\s*='
-    line: active = yes
+    line: "active = {{ 'no' if linux_audit_log_commands | bool else 'yes' }}"
   when: linux_audit_configure
+  notify: Restart auditd
+
+# auditd starts a plugin only if root owns the program and no other user can
+# write it.
+- name: Install the program that writes the typed commands
+  ansible.builtin.copy:
+    src: usr/local/sbin/linds-audit-commands
+    dest: /usr/local/sbin/linds-audit-commands
+    owner: root
+    group: root
+    mode: "0750"
+  when: linux_audit_log_commands | bool
+  notify: Restart auditd
+
+- name: Make the program a plugin of auditd
+  ansible.builtin.template:
+    src: linds-commands.conf.j2
+    dest: /etc/audit/plugins.d/linds-commands.conf
+    owner: root
+    group: root
+    mode: "0640"
+  when:
+    - linux_audit_configure
+    - linux_audit_log_commands | bool
+  notify: Restart auditd
+
+- name: Remove the program where commands are not recorded
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/audit/plugins.d/linds-commands.conf
+    - /usr/local/sbin/linds-audit-commands
+  when: not linux_audit_log_commands | bool
   notify: Restart auditd
 
 # max_log_file_action = ROTATE is the value of the package: auditd removes
@@ -89,22 +127,12 @@
   when: linux_audit_configure
   notify: Restart auditd
 
-# The name of the file sorts before the files that write and send the logs.
-- name: Keep the PATH lines of program starts out of syslog
-  ansible.builtin.template:
-    src: rsyslog-audit.conf.j2
-    dest: /etc/rsyslog.d/10-linds-audit.conf
-    owner: root
-    group: root
-    mode: "0644"
-  when: linux_audit_log_commands | bool
-  notify: Restart rsyslog for the audit lines
-
-- name: Remove the rsyslog file where commands are not recorded
+# The plugin keeps the program starts out of syslog, so rsyslog needs no rule
+# for the audit lines. This file had such a rule.
+- name: Remove the rsyslog file for the audit lines
   ansible.builtin.file:
     path: /etc/rsyslog.d/10-linds-audit.conf
     state: absent
-  when: not linux_audit_log_commands | bool
   notify: Restart rsyslog for the audit lines
 
 - name: Start auditd now and at boot

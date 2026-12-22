@@ -95,11 +95,13 @@ linux_audit_ssh_keys_key: ssh-keys
 linux_audit_kernel_modules_key: kernel-modules
 
 # Record each program that a login session starts (SSH, console, su from
-# such a session). The SYSCALL line has the user that logged in and the
-# program, and the EXECVE line with the same number has the arguments. A
-# daemon, a timer and the kernel have no login session: they make no record.
-# Ansible logs in too, and one run starts thousands of programs: almost all
-# the records are its programs. Pipelining (ansible.cfg) makes them fewer.
+# such a session). A daemon, a timer and the kernel have no login session:
+# they make no record. Ansible logs in too, and one run starts thousands of
+# programs: almost all the records are its programs.
+#
+# The records stay in the audit log on the host. syslog, the journal and Loki
+# get one line for each command that a person typed at the prompt of a shell
+# on a terminal (files/usr/local/sbin/linds-audit-commands).
 # Set this to false for a host that must not record commands.
 linux_audit_log_commands: true
 linux_audit_commands_key: exec
@@ -114,12 +116,3 @@ linux_audit_log_root_commands: false
 # auditd removes the oldest file. The values of the package are 8 and 5.
 linux_audit_max_log_file_mb: "{{ 32 if linux_audit_log_commands | bool else 8 }}"
 linux_audit_num_logs: "{{ 8 if linux_audit_log_commands | bool else 5 }}"
-
-# With linux_audit_log_commands, each program start has two or three PATH
-# lines (the program, its interpreter). rsyslog keeps a PATH line only if it
-# has one of these texts: the watched files. The audit log on the host has
-# all lines.
-linux_audit_forwarded_path_texts:
-  - 'name="/etc/'
-  - '/.ssh/'
-  - 'name="/var/spool/cron'
