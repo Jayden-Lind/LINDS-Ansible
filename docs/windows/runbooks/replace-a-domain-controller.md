@@ -86,20 +86,16 @@ the new server.
 
 ## Data disks
 
-A data disk outlives its server. It belongs to the old VM, and the new VM uses
-it by reference. Proxmox deletes only the volumes that carry the ID of the VM
-that it deletes. Thus:
+A data disk outlives its server. Proxmox deletes the volumes that carry the ID
+of the VM that it deletes. Thus:
 
-**WARNING:** Keep the old VM that owns the data disk. On the LINDS host, VM 102
-owns `NAS:vm-102-disk-0`, and VM 113 uses it. Never delete VM 102 and never
-start it.
+**WARNING:** Before you delete a VM that owns a data disk, move the disk to the
+new VM (see [replace-a-file-server.md](replace-a-file-server.md), "Procedure",
+step 4). `linds-dc` (VM 113) owns `NAS:vm-113-disk-0`, and `jd-fs-01` (VM 1113)
+owns `NAS-SSD:vm-1113-disk-1`.
 
-**WARNING:** The LINDS-Backup VM (104) also has this disk attached. It did
-the Backblaze runs until November 2026, and it is now a fallback that is kept
-switched off. Do not start VM 104 while VM 113 runs.
-
-**CAUTION:** Change the options of the shared disk on VM 104 or VM 113 only
-while that VM is stopped. On a running VM, Proxmox can unplug the disk.
+**CAUTION:** Change the options of a data disk only while the VM is stopped. On
+a running VM, Proxmox can unplug the disk.
 
 ## Other machines
 

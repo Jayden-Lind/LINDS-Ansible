@@ -11,8 +11,10 @@ There are two ways to move the data disk:
 
 - **Reassign** (used for `jd-fs-01`): Proxmox renames the volume to the new VM.
   The old VM then owns nothing and can be deleted later.
-- **Attach by reference** (used for `linds-dc`): the old VM keeps the volume,
-  and the new VM uses it. The old VM must stay, and must never run.
+- **Attach by reference** (used for `linds-dc` until 22 December 2026): the old
+  VM keeps the volume, and the new VM uses it. The old VM must stay, and must
+  never run. You can reassign the disk later: see
+  [Reassign a disk that is attached by reference](#reassign-a-disk-that-is-attached-by-reference).
 
 ## Before you start
 
@@ -84,7 +86,8 @@ wins. Do the swap only when the backlog in step 2 is 0 in both directions.
      ```
 
    **CAUTION:** Both VMs must be stopped for a reassign. Proxmox refuses it
-   while one of them runs.
+   while one of them runs. It also refuses it if the old VM has protection:
+   take that off first (`qm set <old vmid> --protection 0`).
 
 5. Join the new server to the domain:
 
@@ -110,6 +113,34 @@ and the address of the new server. After an attach by reference it also owns
 the data disk, and two machines that write to one volume destroy it.
 
 **NOTE:** If a step fails, correct the cause and run the same command again.
+
+## Reassign a disk that is attached by reference
+
+The server already uses the disk, and only the name of the volume changes. For
+`linds-dc`, the VM was off for 37 seconds, and Windows and the replication
+came back as before.
+
+1. Make sure that nobody uses the shares: `Get-SmbSession`, `Get-SmbOpenFile`
+   and `Get-NfsSession` on the server.
+2. Remove the reference from each other VM that has the disk:
+   `qm set <vmid> --delete scsi1`. Proxmox does not delete the volume, because
+   that VM does not own it.
+3. Do these steps on the Proxmox host. Use the options from `inventory/windows.yml`:
+
+   ```shell
+   qm shutdown <vmid> --timeout 300
+   qm set <vmid> --delete scsi1
+   qm set <old vmid> --protection 0
+   qm disk move <old vmid> scsi1 --target-vmid <vmid> --target-disk scsi1
+   qm set <vmid> --scsi1 <storage>:<new volume>,<options>
+   qm start <vmid>
+   ```
+
+4. Give the VM the protection that the old VM had, because it owns the disk
+   now. Put the new volume name in `windows_vm.data_disks` of the inventory.
+
+**NOTE:** The service "Server for NFS" of `linds-dc` needs 6 to 9 minutes to
+start after each start of Windows.
 
 ## What to check after
 

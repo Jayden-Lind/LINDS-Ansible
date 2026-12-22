@@ -42,21 +42,19 @@ windows:
           windows_dns_servers:
             - 10.3.1.201
             - 10.0.50.200
-          # The VM, and the data disk that outlives it. The disk belongs to
-          # VM 102, the server this one replaces, which is kept switched off.
-          # 104 is the LINDS-Backup VM. It has the same disk as scsi1, because
-          # it did the Backblaze runs until November 2026. They now run at JD
-          # (roles/backblaze), and 104 is kept switched off as a fallback.
-          # 104 is not in Terraform or in this inventory. Only one of the
-          # three may ever be running.
+          # The data disk was reassigned from VM 102 (LINDS-DC-old) to 113 on
+          # 22 December 2026 (qm disk move, a rename). 113 owns it, and no
+          # other VM has it. VM 104 (LINDS-Backup-old), the fallback for the
+          # Backblaze runs at JD (roles/backblaze), had it as scsi1: the
+          # description of 104 says how to attach it again.
           windows_vm:
             hypervisor: linds-proxmox-01
             id: 113
             data_disks:
               - slot: scsi1
-                volume: NAS:vm-102-disk-0
+                volume: NAS:vm-113-disk-0
                 options: backup=0,cache=none,discard=on,iothread=1
-                never_running_with: [102, 104]
+                never_running_with: []
         linds-dc2.linds.com.au:
           ansible_host: 10.3.1.201
           ad_site: LINDS

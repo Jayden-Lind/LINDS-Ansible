@@ -1,7 +1,7 @@
 ---
 # Runs on the hypervisor as root. It attaches the data disks in
-# windows_data_disk_vm.data_disks to the VM windows_data_disk_vm.id. A data
-# disk belongs to another VM, so a rebuild of the server cannot delete it.
+# windows_data_disk_vm.data_disks to the VM windows_data_disk_vm.id. During a
+# rebuild, the disk can still belong to the old VM: the role protects that VM.
 
 - name: Find the other VMs with each disk that run
   ansible.builtin.shell: |

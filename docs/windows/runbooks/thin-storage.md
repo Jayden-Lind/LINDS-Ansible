@@ -1,7 +1,7 @@
 # Thin storage: a data disk uses more space on the host than Windows shows
 
 The data disks are thin: a ZFS zvol at JD (`NAS-SSD/vm-1113-disk-1`) and an
-LVM thin volume at LINDS (`NAS/vm-102-disk-0`). The host frees space only when
+LVM thin volume at LINDS (`NAS/vm-113-disk-0`). The host frees space only when
 Windows sends TRIM.
 
 ## Causes
@@ -20,7 +20,7 @@ Compare what the host has with what Windows uses (`Get-Volume`, size minus
 free):
 
 ```shell
-lvs -o lv_name,lv_size,data_percent NAS/vm-102-disk-0      # LINDS
+lvs -o lv_name,lv_size,data_percent NAS/vm-113-disk-0      # LINDS
 zfs get logicalreferenced NAS-SSD/vm-1113-disk-1           # JD
 ```
 
