@@ -425,6 +425,8 @@ rules).
 
 ## Conventions and sharp edges
 
+### The role, packages and updates
+
 * **The role prunes.** `/etc/systemd/network` and the swanctl credential
   directories are made to match the role exactly — delete a file from
   `files/etc/systemd/network/` and the interface is gone on the next run.
@@ -476,22 +478,151 @@ rules).
   binaries, `/etc/kea`, `/var/lib/kea` and the `_kea` user are the same.
   Do not install Debian's Kea packages: their AppArmor profiles name the
   same binaries. Kea 3 accepts control sockets only under `/var/run/kea`.
-* **`systemctl reload frr` can attach a new route-map before it exists.**
-  frr-reload adds the `neighbor ... route-map NAME in` line before the
-  `route-map NAME` lines, and FRR denies everything through a route-map that
-  does not exist until its route-map timer (5 s) runs. On 2026-10-20 the
-  cluster peers showed 0 prefixes for those seconds, and the routes came by
-  LINDS. To add an inbound route-map to a live box, make the route-map first
-  in `vtysh` (`conf t`), wait 6 s, then attach it. A boot or a restart is
-  not affected: the whole file is loaded before the sessions come up.
-* **nftables is validated before install** (`nft -c`), as are the kea files.
-  FRR and Suricata are validated after the daemons are up, in `validate.yml`.
+* **Security updates apply unattended.** unattended-upgrades with the two
+  Debian-Security origins only, 04:00 local (+0-30 min) via a timer
+  drop-in, never an automatic reboot; needrestart restarts touched daemons
+  in that run, so an OpenSSL fix costs a BGP and an IPsec reconvergence.
+  needrestart's stock config never restarts `frr` or `strongswan` by itself;
+  `needrestart/conf.d/50-router.conf` overrides both, and the override keys
+  must be spelled exactly like the stock ones (they are regexes used as hash
+  keys). The package itself was missing from the role until 2026-10, so
+  before that nothing was restarted at all. `needrestart -b` lists what is
+  running on replaced libraries. The backports packages, FRR, Kea and lldpd
+  are not security origins. They only move through an upgrade run of this
+  role. `router` shows what waits, and `router metrics` writes the same as
+  `router_updates_pending{origin}` and `router_reboot_required`. An alert
+  fires after 7 days.
+  `journalctl -t unattended-upgrade` and
+  `/var/log/unattended-upgrades/` show what happened; `unattended-upgrade
+  --dry-run -d` previews.
+* **The role removes the packages of the cloud image that the router does not
+  use**: `reportbug`, `ssh-import-id` and `polkitd` (`tasks/system.yml`).
+* **cloud-init is off after the build.** The role makes
+  `/etc/cloud/cloud-init.disabled`. If cloud-init ran again with a new instance
+  id, it would do its first-boot work again.
+
+### Hardening and logs
+
+* **The kernel hardening settings are in `etc/sysctl.d/90-router.conf`.**
+  A user that is not root cannot make a user namespace. A process can trace
+  only its own children. Kernel addresses are hidden from all users, root too.
+  **NOTE:** `perf` and `dropwatch` need those addresses. Run
+  `sysctl kernel.kptr_restrict=0` while you use them, then set it back to 2.
+* **SSH logins use a key only, and `root` cannot log in.** The settings are
+  in the sshd drop-in of each site. Log in with your account and use `sudo`.
+  If SSH does not work, use `qm guest exec` on the Proxmox host.
+* **A kernel fault restarts the router.** `kernel.panic_on_oops=1` makes an
+  oops a panic, and `kernel.panic=10` restarts 10 seconds later. Without
+  these, the router stays down until someone gets to the hypervisor.
+* **The daemons that take input from other machines run in a systemd
+  sandbox.** `tasks/hardening.yml` installs one drop-in for each unit, and
+  each file says what its daemon needs. `systemd-analyze security UNIT` shows
+  the result. `ssh` and `qemu-guest-agent` have no sandbox because they give
+  root access. `frr` has none because a restart drops every route.
+  * If a daemon stops with `status=31/SYS`, it made a system call that the
+    sandbox blocks. `journalctl -k | grep type=1326` gives the call number.
+    Add the call to `SystemCallFilter` in the drop-in.
+  * After you change a drop-in, test what the daemon does, not only that it
+    runs. node-exporter ran and died at each scrape: its `timex` collector
+    uses `adjtimex`, which `@system-service` does not include.
+* **The RDMA modules do not load** (`etc/modprobe.d/no-rdma.conf`). The
+  initramfs holds the mlx5 modules and its own copy of `modprobe.d`, so the
+  role runs `update-initramfs`. The change applies at the next boot.
+* **The journal carries events, not heartbeats.** Measured 2026-10-05: 424
+  entries an hour, nearly all of them routine, and journald writing 2.6 GiB a
+  day to store about 2 MB of text. What was turned down:
+  `wg-reresolve@.service` has `LogLevelMax=notice` (systemd's
+  start/finish lines for a unit that runs every minute); kea-dhcp4 logs at
+  WARN except its `leases` logger, so no per-packet lines: one
+  `DHCP4_LEASE_ALLOC` line for a new lease, and `DHCP4_INIT_REBOOT` plus
+  `DHCP4_LEASE_REUSE` for a renewal answered from Kea 3's lease cache (about
+  70 lines an hour at JD, 2026-10-20); kea-dhcp-ddns logs at WARN (failed updates
+  still show); Unbound logs no periodic statistics (`unbound-control
+  stats_noreset` has the numbers); the apt timers no longer wait for
+  a network-online that cannot arrive and log a timeout as an error; and
+  packets addressed to 127/8 from the wire are dropped in `prerouting_raw`
+  before the kernel can log each as a martian (`log_martians` stays on for
+  the rest). One consequence had to be handled too: Alloy closes a syslog
+  session that has been idle for two minutes, which the quieter stream now
+  often is, and rsyslog announced every reconnect in five lines.
+  `rsyslog.d/50-remote.conf` keeps its own messages to errors
+  (`internalmsg.severity`) and logs that one error once per thousand
+  (`ConErrSkip`); the reconnect itself loses nothing. To see a DHCP exchange in full, set the `kea-dhcp4` logger back
+  to INFO and `config-reload` over the control socket.
+* **The journal is in RAM** (`Storage=volatile`, 256 MB at most, in
+  `journald.conf.d/90-size-cap.conf`). On disk, journald rewrote its index
+  pages for each new line: about 6.7 GB of writes a day for a 282 MB
+  journal. rsyslog keeps `/var/log/syslog`, `auth.log` and `kern.log` on
+  disk and sends every line to Loki. After a reboot, `journalctl -b -1` is
+  empty. Read the earlier boot in `/var/log/syslog` or in Loki.
+
+### Interfaces and the WAN
+
 * **No `ConfigureWithoutCarrier` on the LAN side.** With it, `10.0.53.1` would
   exist on the link-down `lan0.53` during a build, and the kernel would
   discard the ARP requests of the router in service on VLAN 53 as
   martian-source (they come from what is then a local address) — the
   management leg goes dark. Addresses
   appear with carrier; daemons bind ahead of that via `ip_nonlocal_bind`.
+* **The management NIC is gone.** VM 1101 was built through `mgmt0`
+  (VLAN 53, 10.0.53.250); after cutover it was removed from Terraform along
+  with the virtio WAN, so the LAN NIC is Proxmox `net0` and the WAN is the
+  SR-IOV VF (`hostpci0`). The `output` chain's mgmt-guard rules reference an
+  interface that no longer exists and are inert.
+* **Hardware GRO is on for the virtio ports** (`GenericReceiveOffloadHardware=yes`
+  in the `.link` file): `lan0` at JD, and `lan0` and `wan0` at LINDS. At JD
+  `wan0` is an SR-IOV port, which does not have this offload. The host then
+  gives the port TCP packets of up to 64 KB. If it is off, the host cuts
+  each packet into 1500-byte frames before the router gets it. Measured
+  between two VLANs through the router, one flow: at JD about 330 MB/s with
+  it off and 1.5 GB/s with it on, at LINDS 520 MB/s and 2.1 GB/s
+  (2026-11-18). This matters most for SMB between the cluster (VLAN 53) and
+  `jd-fs-01` (main LAN), and for NFS between the VLANs at LINDS. The kernel
+  turns LRO off on a router, but it keeps this offload, because virtio-net
+  reports it as `rx-gro-hw`. Check: `ethtool -k lan0 | grep rx-gro-hw` shows
+  `on`, and on the host `ethtool -k tap1101i0` shows
+  `tcp-segmentation-offload: on`. The Suricata ring (tpacket v3, below)
+  captures these packets whole. A changed `.link` file makes the role
+  restart the router. To change this setting without a restart, run
+  `ethtool -K <port> rx-gro-hw on` and put the new file on the router before
+  you merge the change.
+* **`DHCP=yes` on `wan0`, not `DHCP=ipv4`.** With `WithoutRA=solicit`
+  networkd ignores the RA's request to start DHCPv6 (it assumes the client
+  already started at link setup), and that start only happens when `DHCP=`
+  includes ipv6. `ipv4` alone left the client created but never running: RA
+  default route, no address, no delegated prefix. Found at cutover.
+* **The backup WAN: off at JD since 2026-10-24.** The cellular modem on
+  VLAN 99 has no mobile service (below), so JD runs with one WAN:
+  `router_failover: false`, no `wan-failover`, and networkd installs the
+  default route from wan0's DHCP lease (`UseGateway=yes`, as at LINDS).
+  The daemon, its files and its routes are not on the router. Still in
+  place for a backup later: VLAN 99 (`lan0.99`; the modem stays reachable at
+  192.168.0.1), table 1002, the NAT and firewall rules for `lan0.99`, and
+  JD's `wan-failover.json`. To bring a working backup back: set
+  `router_failover: true`, revert the PR that turned it off (wan0's
+  `UseGateway=no` and table 1001 for the primary's health check come back
+  with it), and run the playbook.
+  * Why it is off: the modem's mobile service stopped with the old NBN plan
+    (about 2026-10-21 22:04, when the modem's IPv6 lease went). The backup's
+    only health-check target was the modem itself (192.168.0.1), which still
+    answered on the LAN, so the backup stayed "healthy". In the NBN modem
+    swap on 2026-10-23 the router failed over to it for 15 minutes and got
+    almost nothing back: the modem answers "network unreachable" to
+    everything beyond it.
+  * The checks were then changed (2026-10-23) to ping 1.1.1.1 and 9.9.9.9
+    out of `lan0.99` (table 1002), healthy if either answers: a dead mobile
+    link is never used, and `RouterBackupWANDown` says so. About 6 MB of
+    mobile data a day.
+  * To test the backup without a failover: `ping -I lan0.99 1.1.1.1` and
+    `curl --interface lan0.99 https://1.1.1.1/cdn-cgi/trace` (shows the
+    mobile public address).
+  * A restarted `wan-failover` withdraws the route of a WAN that fails its
+    first `fall` rounds. Before, it left the previous run's route in place.
+
+### Firewall and port forwards
+
+* **nftables is validated before install** (`nft -c`), as are the kea files.
+  FRR and Suricata are validated after the daemons are up, in `validate.yml`.
 * **The firewall replaces its own table, not the ruleset.** `nftables.conf`
   starts with `table inet router` / `delete table inet router`, so a reload
   leaves `table inet miniupnpd` (the UPnP/NAT-PMP pinholes) alone. Do not
@@ -503,6 +634,48 @@ rules).
   package installs so the first start never sees Debian's defaults. UPnP
   is main-LAN only, `secure_mode` (clients map only to themselves), IPv6
   pinholes off (see "Port forwards", IPv6).
+* **Software flowtable, main LAN, VLAN 52 and VLAN 53 <-> WAN.** The last
+  forward rule hands established TCP/UDP flows between `lan0`, `lan0.52`,
+  `lan0.53` and `wan0` to `flowtable ft`; later packets skip the ruleset. `conntrack -L |
+  grep -c OFFLOAD` shows how many. The flowtable lists only the real devices,
+  `wan0` and `lan0`. Tunnels are excluded (xfrm and WireGuard
+  cannot be software-offloaded). Capture pitfall: the flowtable's ingress
+  hook on the parent `lan0` handles tagged frames itself, so an offloaded
+  VLAN flow never appears in a `tcpdump -i lan0.52`; use `tcpdump -i lan0 -e
+  vlan 52` instead. A capture on `lan0.52` during the 2026-09-06 UniFi
+  console outage was read as "return direction lost", which was this
+  artefact. When adding another VLAN, prove both directions the same way.
+* **Invalid packets stop at the WAN.** The forward chain drops packets that
+  conntrack calls invalid when they come from a WAN or go to a WAN. Masquerade
+  skips those packets, so they would leave with a private source address.
+  **CAUTION:** Do not apply this rule between the LANs. The hypervisor is on
+  the main LAN and on VLAN 53 and answers directly. Conntrack then sees one
+  direction of the flow and calls it invalid. Neighbour discovery also counts
+  as invalid, so the `invalid` value of `conntrack -S` is not a fault count.
+* **A private destination never leaves through a WAN.** LINDS, the k8s
+  VIPs and the pod and service ranges exist only as BGP routes; with a
+  session or the tunnel down they fell through to the default route and went
+  to the ISP, masqueraded by the catch-all rule (about six minutes at every
+  boot, and any port forward whose VIP is not advertised). The `forward` and
+  `output` chains now reject RFC 1918 destinations leaving by `wan0`, and by
+  `lan0.99` except the modem's own 192.168.0.0/24: LAN hosts get "network
+  unreachable" at once, and the router's own daemons retry instead of
+  holding a session sourced from the WAN address (rsyslog did, and Loki
+  labelled the router's logs with the ISP's reverse DNS name). This is
+  deliberately not three reject routes in `frr.conf`: an unreachable route
+  also fails the loose reverse-path check for every packet arriving *from*
+  those ranges without a more specific route. Check:
+  `ping 10.99.99.99` from a LAN host answers "Destination Net Unreachable"
+  from 10.0.50.1.
+* **LAN hosts may ping the router** (input rule 52). VyOS's input
+  default-drop with ICMP accepted only on the WAN swallowed LAN pings to
+  `10.0.50.1`; this is the one deliberate addition to the input chain.
+* **IPv6 input is drop-by-default** (ICMPv6, DHCPv6-client and IKE are
+  allowed). VyOS accepted everything over v6. Forward from the WAN is
+  drop-by-default too (see "Port forwards", IPv6).
+
+### VLANs, mDNS and Wi-Fi
+
 * **mDNS is repeated between the main LAN, VLAN 52, VLAN 53 and VLAN 58**
   (avahi as a reflector, since 2026-10-09). mDNS never crosses a router, so a
   phone on the main LAN could not find the Shield on VLAN 58 (it was missing
@@ -568,96 +741,40 @@ rules).
     address, because its raw socket on `lan0` saw the tagged frames (ISC
     issue #3792, fixed in Kea 3.1.7). If a 10.0.50.x offer shows up next to
     a 10.0.52.x one again, it went out untagged and never reached the client.
-* **Software flowtable, main LAN, VLAN 52 and VLAN 53 <-> WAN.** The last
-  forward rule hands established TCP/UDP flows between `lan0`, `lan0.52`,
-  `lan0.53` and `wan0` to `flowtable ft`; later packets skip the ruleset. `conntrack -L |
-  grep -c OFFLOAD` shows how many. The flowtable lists only the real devices,
-  `wan0` and `lan0`. Tunnels are excluded (xfrm and WireGuard
-  cannot be software-offloaded). Capture pitfall: the flowtable's ingress
-  hook on the parent `lan0` handles tagged frames itself, so an offloaded
-  VLAN flow never appears in a `tcpdump -i lan0.52`; use `tcpdump -i lan0 -e
-  vlan 52` instead. A capture on `lan0.52` during the 2026-09-06 UniFi
-  console outage was read as "return direction lost", which was this
-  artefact. When adding another VLAN, prove both directions the same way.
-* **The backup WAN: off at JD since 2026-10-24.** The cellular modem on
-  VLAN 99 has no mobile service (below), so JD runs with one WAN:
-  `router_failover: false`, no `wan-failover`, and networkd installs the
-  default route from wan0's DHCP lease (`UseGateway=yes`, as at LINDS).
-  The daemon, its files and its routes are not on the router. Still in
-  place for a backup later: VLAN 99 (`lan0.99`; the modem stays reachable at
-  192.168.0.1), table 1002, the NAT and firewall rules for `lan0.99`, and
-  JD's `wan-failover.json`. To bring a working backup back: set
-  `router_failover: true`, revert the PR that turned it off (wan0's
-  `UseGateway=no` and table 1001 for the primary's health check come back
-  with it), and run the playbook.
-  * Why it is off: the modem's mobile service stopped with the old NBN plan
-    (about 2026-10-21 22:04, when the modem's IPv6 lease went). The backup's
-    only health-check target was the modem itself (192.168.0.1), which still
-    answered on the LAN, so the backup stayed "healthy". In the NBN modem
-    swap on 2026-10-23 the router failed over to it for 15 minutes and got
-    almost nothing back: the modem answers "network unreachable" to
-    everything beyond it.
-  * The checks were then changed (2026-10-23) to ping 1.1.1.1 and 9.9.9.9
-    out of `lan0.99` (table 1002), healthy if either answers: a dead mobile
-    link is never used, and `RouterBackupWANDown` says so. About 6 MB of
-    mobile data a day.
-  * To test the backup without a failover: `ping -I lan0.99 1.1.1.1` and
-    `curl --interface lan0.99 https://1.1.1.1/cdn-cgi/trace` (shows the
-    mobile public address).
-  * A restarted `wan-failover` withdraws the route of a WAN that fails its
-    first `fall` rounds. Before, it left the previous run's route in place.
-* **Invalid packets stop at the WAN.** The forward chain drops packets that
-  conntrack calls invalid when they come from a WAN or go to a WAN. Masquerade
-  skips those packets, so they would leave with a private source address.
-  **CAUTION:** Do not apply this rule between the LANs. The hypervisor is on
-  the main LAN and on VLAN 53 and answers directly. Conntrack then sees one
-  direction of the flow and calls it invalid. Neighbour discovery also counts
-  as invalid, so the `invalid` value of `conntrack -S` is not a fault count.
-* **A private destination never leaves through a WAN.** LINDS, the k8s
-  VIPs and the pod and service ranges exist only as BGP routes; with a
-  session or the tunnel down they fell through to the default route and went
-  to the ISP, masqueraded by the catch-all rule (about six minutes at every
-  boot, and any port forward whose VIP is not advertised). The `forward` and
-  `output` chains now reject RFC 1918 destinations leaving by `wan0`, and by
-  `lan0.99` except the modem's own 192.168.0.0/24: LAN hosts get "network
-  unreachable" at once, and the router's own daemons retry instead of
-  holding a session sourced from the WAN address (rsyslog did, and Loki
-  labelled the router's logs with the ISP's reverse DNS name). This is
-  deliberately not three reject routes in `frr.conf`: an unreachable route
-  also fails the loose reverse-path check for every packet arriving *from*
-  those ranges without a more specific route. Check:
-  `ping 10.99.99.99` from a LAN host answers "Destination Net Unreachable"
-  from 10.0.50.1.
-* **The journal carries events, not heartbeats.** Measured 2026-10-05: 424
-  entries an hour, nearly all of them routine, and journald writing 2.6 GiB a
-  day to store about 2 MB of text. What was turned down:
-  `wg-reresolve@.service` has `LogLevelMax=notice` (systemd's
-  start/finish lines for a unit that runs every minute); kea-dhcp4 logs at
-  WARN except its `leases` logger, so no per-packet lines: one
-  `DHCP4_LEASE_ALLOC` line for a new lease, and `DHCP4_INIT_REBOOT` plus
-  `DHCP4_LEASE_REUSE` for a renewal answered from Kea 3's lease cache (about
-  70 lines an hour at JD, 2026-10-20); kea-dhcp-ddns logs at WARN (failed updates
-  still show); Unbound logs no periodic statistics (`unbound-control
-  stats_noreset` has the numbers); the apt timers no longer wait for
-  a network-online that cannot arrive and log a timeout as an error; and
-  packets addressed to 127/8 from the wire are dropped in `prerouting_raw`
-  before the kernel can log each as a martian (`log_martians` stays on for
-  the rest). One consequence had to be handled too: Alloy closes a syslog
-  session that has been idle for two minutes, which the quieter stream now
-  often is, and rsyslog announced every reconnect in five lines.
-  `rsyslog.d/50-remote.conf` keeps its own messages to errors
-  (`internalmsg.severity`) and logs that one error once per thousand
-  (`ConErrSkip`); the reconnect itself loses nothing. To see a DHCP exchange in full, set the `kea-dhcp4` logger back
-  to INFO and `config-reload` over the control socket.
-* **The journal is in RAM** (`Storage=volatile`, 256 MB at most, in
-  `journald.conf.d/90-size-cap.conf`). On disk, journald rewrote its index
-  pages for each new line: about 6.7 GB of writes a day for a 282 MB
-  journal. rsyslog keeps `/var/log/syslog`, `auth.log` and `kern.log` on
-  disk and sends every line to Loki. After a reboot, `journalctl -b -1` is
-  empty. Read the earlier boot in `/var/log/syslog` or in Loki.
-* **ECMP hashes the 5-tuple.** `fib_multipath_hash_policy=1` (v4 and v6)
-  in sysctl.d, so flows from one client spread across the five Talos
-  next-hops of a service VIP instead of all landing on one node.
+* **Wi-Fi clients' IPv6 depends on which VLANs the access points' switch
+  ports carry.** Nothing in this role, but this is where it shows. An
+  access point bridges every VLAN its port hands it, tagged or not, through
+  one bridge with multicast snooping on. Once that bridge hears an IGMP or
+  MLD querier on any of them it stops flooding: an IPv6 group other than
+  `ff02::1` reaches Wi-Fi only if a client there reported it in the last
+  260 s. Wi-Fi clients report their solicited-node groups once, when they
+  form the address, and do not answer queries (four queries, v1 and v2, 0 of
+  7 clients). So four minutes after a device joins, lan0's neighbour
+  solicitations no longer reach it, and once the router's entry lapses the
+  device has no IPv6 until it happens to introduce itself again: every new
+  connection tries IPv6, waits about 180 ms and falls back (one Mac went 40
+  hours like that).
+  The cellular modem on VLAN 99 is such a querier (IGMPv3 and MLDv2 every
+  125 s), and the UniFi switches were another while IGMP snooping was on
+  for the Default network. Since 2026-10-07 the two access point ports
+  (24-port switch port 18, 8-port switch port 7) carry the untagged LAN and
+  VLAN 52 only ("Tagged VLAN Management: Custom") and IGMP snooping is off
+  on the Default network. Before: the router re-found a forgotten Wi-Fi
+  address 0 times in 8. After: 16 in 16.
+  It comes back if an access point lands on a port left at "Allow All", or
+  IGMP snooping is turned on for the main LAN.
+  * Look: `Icmp6OutDestUnreachs` in `/proc/net/dev_snmp6/wan0` (about 16 an
+    hour when it works, about 1,600 when it does not).
+  * Test, with a Wi-Fi device that is awake:
+    `ip -6 neigh del ADDR dev lan0; ping -6 -c1 ADDR; ip -6 neigh show ADDR`
+    must end REACHABLE.
+  * By hand meanwhile: `ip -6 neigh replace ADDR lladdr MAC dev lan0 nud stale`.
+* **VLAN 52 gets its delegated /64 but no RA** — mirrors VyOS, which had
+  `pd interface eth1.52` without a router-advert entry. Set `IPv6SendRA=yes`
+  and `Announce=yes` in `30-lan0.52.network` to change that.
+
+### DNS and DHCP
+
 * **Upstream DNS decides where browsers connect, not just how fast a name
   resolves.** The catch-all forwarder was Cloudflare until 2026-10-07. It
   answers quickly, but it does not pass the client subnet on, and Google's
@@ -754,81 +871,38 @@ rules).
   clients query a link-local listener from their link-local, and Unbound
   answers REFUSED to a source it does not allow. `ip-freebind` lets
   Unbound start before an address is up.
-* **Wi-Fi clients' IPv6 depends on which VLANs the access points' switch
-  ports carry.** Nothing in this role, but this is where it shows. An
-  access point bridges every VLAN its port hands it, tagged or not, through
-  one bridge with multicast snooping on. Once that bridge hears an IGMP or
-  MLD querier on any of them it stops flooding: an IPv6 group other than
-  `ff02::1` reaches Wi-Fi only if a client there reported it in the last
-  260 s. Wi-Fi clients report their solicited-node groups once, when they
-  form the address, and do not answer queries (four queries, v1 and v2, 0 of
-  7 clients). So four minutes after a device joins, lan0's neighbour
-  solicitations no longer reach it, and once the router's entry lapses the
-  device has no IPv6 until it happens to introduce itself again: every new
-  connection tries IPv6, waits about 180 ms and falls back (one Mac went 40
-  hours like that).
-  The cellular modem on VLAN 99 is such a querier (IGMPv3 and MLDv2 every
-  125 s), and the UniFi switches were another while IGMP snooping was on
-  for the Default network. Since 2026-10-07 the two access point ports
-  (24-port switch port 18, 8-port switch port 7) carry the untagged LAN and
-  VLAN 52 only ("Tagged VLAN Management: Custom") and IGMP snooping is off
-  on the Default network. Before: the router re-found a forgotten Wi-Fi
-  address 0 times in 8. After: 16 in 16.
-  It comes back if an access point lands on a port left at "Allow All", or
-  IGMP snooping is turned on for the main LAN.
-  * Look: `Icmp6OutDestUnreachs` in `/proc/net/dev_snmp6/wan0` (about 16 an
-    hour when it works, about 1,600 when it does not).
-  * Test, with a Wi-Fi device that is awake:
-    `ip -6 neigh del ADDR dev lan0; ping -6 -c1 ADDR; ip -6 neigh show ADDR`
-    must end REACHABLE.
-  * By hand meanwhile: `ip -6 neigh replace ADDR lladdr MAC dev lan0 nud stale`.
-* **Security updates apply unattended.** unattended-upgrades with the two
-  Debian-Security origins only, 04:00 local (+0-30 min) via a timer
-  drop-in, never an automatic reboot; needrestart restarts touched daemons
-  in that run, so an OpenSSL fix costs a BGP and an IPsec reconvergence.
-  needrestart's stock config never restarts `frr` or `strongswan` by itself;
-  `needrestart/conf.d/50-router.conf` overrides both, and the override keys
-  must be spelled exactly like the stock ones (they are regexes used as hash
-  keys). The package itself was missing from the role until 2026-10, so
-  before that nothing was restarted at all. `needrestart -b` lists what is
-  running on replaced libraries. The backports packages, FRR, Kea and lldpd
-  are not security origins. They only move through an upgrade run of this
-  role. `router` shows what waits, and `router metrics` writes the same as
-  `router_updates_pending{origin}` and `router_reboot_required`. An alert
-  fires after 7 days.
-  `journalctl -t unattended-upgrade` and
-  `/var/log/unattended-upgrades/` show what happened; `unattended-upgrade
-  --dry-run -d` previews.
-* **The kernel hardening settings are in `etc/sysctl.d/90-router.conf`.**
-  A user that is not root cannot make a user namespace. A process can trace
-  only its own children. Kernel addresses are hidden from all users, root too.
-  **NOTE:** `perf` and `dropwatch` need those addresses. Run
-  `sysctl kernel.kptr_restrict=0` while you use them, then set it back to 2.
-* **SSH logins use a key only, and `root` cannot log in.** The settings are
-  in the sshd drop-in of each site. Log in with your account and use `sudo`.
-  If SSH does not work, use `qm guest exec` on the Proxmox host.
-* **The role removes the packages of the cloud image that the router does not
-  use**: `reportbug`, `ssh-import-id` and `polkitd` (`tasks/system.yml`).
-* **A kernel fault restarts the router.** `kernel.panic_on_oops=1` makes an
-  oops a panic, and `kernel.panic=10` restarts 10 seconds later. Without
-  these, the router stays down until someone gets to the hypervisor.
-* **The daemons that take input from other machines run in a systemd
-  sandbox.** `tasks/hardening.yml` installs one drop-in for each unit, and
-  each file says what its daemon needs. `systemd-analyze security UNIT` shows
-  the result. `ssh` and `qemu-guest-agent` have no sandbox because they give
-  root access. `frr` has none because a restart drops every route.
-  * If a daemon stops with `status=31/SYS`, it made a system call that the
-    sandbox blocks. `journalctl -k | grep type=1326` gives the call number.
-    Add the call to `SystemCallFilter` in the drop-in.
-  * After you change a drop-in, test what the daemon does, not only that it
-    runs. node-exporter ran and died at each scrape: its `timex` collector
-    uses `adjtimex`, which `@system-service` does not include.
-* **cloud-init is off after the build.** The role makes
-  `/etc/cloud/cloud-init.disabled`. If cloud-init ran again with a new instance
-  id, it would do its first-boot work again.
-* **The RDMA modules do not load** (`etc/modprobe.d/no-rdma.conf`). The
-  initramfs holds the mlx5 modules and its own copy of `modprobe.d`, so the
-  role runs `update-initramfs`. The change applies at the next boot.
+* **DHCP hostnames reach DNS via kea DDNS → AD**, not a hostfile: there is no
+  `hostfile-update` equivalent, and the forwarder's `linds.com.au` stub asks
+  AD anyway.
+* **Reverse DNS for leases.** kea-dhcp-ddns also writes the PTR record of
+  each lease, into the reverse zones in `reverse-ddns` of
+  `files/<site>/etc/kea/kea-dhcp-ddns.conf`. A lease whose address is in no
+  zone of that list gets no PTR record. To add a subnet:
+  1. Make its reverse zone on the DCs first: add it to `windows_dns_zones`
+     in `inventory/group_vars/windows/dns.yml`, then run
+     `ansible-playbook playbooks/windows.yml --tags dns`. If the zone does
+     not exist, Kea's updates to it fail.
+  2. Add the zone to `reverse-ddns` at the site of the subnet.
+  3. Add the zone to the `local-zone` and `forward-zone` lists in
+     `unbound.conf` at BOTH sites. Otherwise Unbound answers NXDOMAIN for it
+     (its default for private reverse zones).
+  4. Existing leases get their PTR at their next renewal
+     (`ddns-update-on-renew`). To do it at once, send
+     `{"command":"lease4-resend-ddns","arguments":{"ip-address":"<address>"}}`
+     to `/var/run/kea/kea4-ctrl-socket` for each lease.
+
+  Kea writes the PTR record only after the A record update succeeds, and it
+  replaces all PTR records of that address. A name that several devices
+  send (for example `watch`) has the A record of the device that renewed
+  last, but each device's address has its own PTR record. A new record is on
+  the DC that took the update at once. The other DCs get it by AD
+  replication, after about 3 minutes at the same site and 5-15 minutes at
+  the other site. Until then, a lookup can give NXDOMAIN, and Unbound keeps
+  that answer for up to 5 minutes (`unbound-control flush_zone <zone>`
+  removes it).
+
+### Suricata
+
 * **Suricata runs as the `suricata` user.** `run-as` in `suricata.yaml` drops
   root after the capture opens. Three capabilities stay: `CAP_NET_RAW`,
   `CAP_NET_ADMIN` and `CAP_SYS_NICE`. The user owns `/var/log/suricata`,
@@ -852,23 +926,6 @@ rules).
   one column only. All of it is ethtool or /proc, none of it is expressible in
   `.link` files. `ethtool -k lan0 | grep -E "^(scatter|tcp-seg|generic)"`
   must show four `on`s.
-* **Hardware GRO is on for the virtio ports** (`GenericReceiveOffloadHardware=yes`
-  in the `.link` file): `lan0` at JD, and `lan0` and `wan0` at LINDS. At JD
-  `wan0` is an SR-IOV port, which does not have this offload. The host then
-  gives the port TCP packets of up to 64 KB. If it is off, the host cuts
-  each packet into 1500-byte frames before the router gets it. Measured
-  between two VLANs through the router, one flow: at JD about 330 MB/s with
-  it off and 1.5 GB/s with it on, at LINDS 520 MB/s and 2.1 GB/s
-  (2026-11-18). This matters most for SMB between the cluster (VLAN 53) and
-  `jd-fs-01` (main LAN), and for NFS between the VLANs at LINDS. The kernel
-  turns LRO off on a router, but it keeps this offload, because virtio-net
-  reports it as `rx-gro-hw`. Check: `ethtool -k lan0 | grep rx-gro-hw` shows
-  `on`, and on the host `ethtool -k tap1101i0` shows
-  `tcp-segmentation-offload: on`. The Suricata ring (tpacket v3, below)
-  captures these packets whole. A changed `.link` file makes the role
-  restart the router. To change this setting without a restart, run
-  `ethtool -K <port> rx-gro-hw on` and put the new file on the router before
-  you merge the change.
 * **Suricata runs `workers`, not `autofp`.** tpacket v3 only exists in the
   workers runmode; under autofp it silently fell back to v2, whose fixed
   frame size truncated every GRO super-packet at 1514 bytes
@@ -1020,6 +1077,58 @@ rules).
   dashboard is empty: `ss -tn state established '( dport = :1515 )'` should
   show two sessions, and `/var/spool/rsyslog/imfile-state:*` should hold an
   offset just below the size of `eve.json`.
+
+### BGP and routes
+
+* **`systemctl reload frr` can attach a new route-map before it exists.**
+  frr-reload adds the `neighbor ... route-map NAME in` line before the
+  `route-map NAME` lines, and FRR denies everything through a route-map that
+  does not exist until its route-map timer (5 s) runs. On 2026-10-20 the
+  cluster peers showed 0 prefixes for those seconds, and the routes came by
+  LINDS. To add an inbound route-map to a live box, make the route-map first
+  in `vtysh` (`conf t`), wait 6 s, then attach it. A boot or a restart is
+  not affected: the whole file is loaded before the sessions come up.
+* **ECMP hashes the 5-tuple.** `fib_multipath_hash_policy=1` (v4 and v6)
+  in sysctl.d, so flows from one client spread across the five Talos
+  next-hops of a service VIP instead of all landing on one node.
+* **The BGP session between the sites holds for 30 s** (`timers 10 30`;
+  the default is 180 s). At a reboot, the tunnel can go down before the
+  router's Cease goes through it. On 2026-11-06 JD then kept the old session
+  and its routes for the full 180 s: 3 min 18 s to recover.
+* **BGP import from the cluster is filtered** (`RM-K8S-IN` in jd's
+  `frr.conf`): the pod CIDRs, the service range and the LoadBalancer pool
+  (`K8S-PODS`, `K8S-SVC`, `K8S-EXT`), nothing else. The peer group accepts
+  any host on 10.0.53.0/24 that speaks BGP as AS 64512, so without the
+  filter such a host could announce any route, a default route too. All the
+  cluster's routes were inside these lists when the filter went on
+  (2026-10-20). If the LoadBalancer pool in LINDS-Terraform
+  `proxmox/cilium.tf` changes, change `K8S-EXT` with it.
+* **BGP export to LINDS carries the JD LANs** (`JD-LANS`: 10.0.50.0/24,
+  10.0.53.0/24, VLAN 58's 10.0.58.0/24, and the road-warrior pool
+  10.0.10.0/24 so LINDS can answer remote-access clients). VyOS sent LINDS
+  everything: its `RM-EXPORT-IPSEC` was defined but applied to no neighbour.
+  A JD network missing from `JD-LANS` gets no answer from LINDS, which sends
+  the replies out its WAN. VLAN 58 was missing from 2026-09-06 to
+  2026-10-16, and the Shield's Plex fell back to LINDS-Plex-01's public
+  address through NordVPN. VLAN 51 (no hosts) is still not sent. FRR does
+  not refresh a neighbour when a route-map changes: `vtysh -c 'clear ip bgp
+  10.255.0.2 soft out'` after editing the export.
+* **k8s export prefix-lists need `le 32`.** The Talos nodes advertise
+  specific routes only (/24 pod CIDRs, /32 service and LoadBalancer IPs),
+  never the aggregates the prefix-lists name (10.244.0.0/16, 10.96.0.0/12,
+  172.16.1.0/24). Exact-match entries never fired, so LINDS learned no route
+  back to the JD cluster and replies to JD pods were black-holed (radarr
+  "failed to fetch", 2026-09-06). `le 32` makes them match the specifics.
+  This bit despite matching VyOS's config verbatim, so the nodes' advertising
+  must have changed at some point; verify with `show ip bgp neighbors
+  10.255.0.2 advertised-routes`.
+* **`no bgp ebgp-requires-policy` in `frr.conf`.** FRR's RFC 8212 default
+  discards every eBGP update on a neighbour without a policy, so the k8s
+  peers sat at `(Policy)` with 0 prefixes. VyOS emits the line unconditionally.
+  After adding it, existing sessions need `clear ip bgp * soft in`.
+
+### IPsec and remote access
+
 * **IKE listens on IPv6 too.** Input rule 3 is family-agnostic and charon
   binds `[::]:500/4500`; ddclient keeps the AAAA record for
   `jd-pfsense.linds.com.au` current. Inside-tunnel IPv6 is still a future
@@ -1077,94 +1186,11 @@ rules).
   address each minute, and the role keeps the records' TTL at 60 s
   (`router_ddns_ttl`) through the Cloudflare API: ddclient 3.11 sends only the
   address and cannot set a TTL.
-* **The BGP session between the sites holds for 30 s** (`timers 10 30`;
-  the default is 180 s). At a reboot, the tunnel can go down before the
-  router's Cease goes through it. On 2026-11-06 JD then kept the old session
-  and its routes for the full 180 s: 3 min 18 s to recover.
 * **Two `LINDS` SAs at once** happen when both ends dial at the same moment:
   each end has a trap that dials. Do not terminate one of them by id. On
   2026-10-15 the LINDS router (linds-vyos-01 then) kept sending on the deleted
   one, and LINDS→JD traffic was lost for 75 seconds. Terminate the whole
   connection (`swanctl --terminate --ike LINDS`): the trap dials again.
-* **BGP import from the cluster is filtered** (`RM-K8S-IN` in jd's
-  `frr.conf`): the pod CIDRs, the service range and the LoadBalancer pool
-  (`K8S-PODS`, `K8S-SVC`, `K8S-EXT`), nothing else. The peer group accepts
-  any host on 10.0.53.0/24 that speaks BGP as AS 64512, so without the
-  filter such a host could announce any route, a default route too. All the
-  cluster's routes were inside these lists when the filter went on
-  (2026-10-20). If the LoadBalancer pool in LINDS-Terraform
-  `proxmox/cilium.tf` changes, change `K8S-EXT` with it.
-* **BGP export to LINDS carries the JD LANs** (`JD-LANS`: 10.0.50.0/24,
-  10.0.53.0/24, VLAN 58's 10.0.58.0/24, and the road-warrior pool
-  10.0.10.0/24 so LINDS can answer remote-access clients). VyOS sent LINDS
-  everything: its `RM-EXPORT-IPSEC` was defined but applied to no neighbour.
-  A JD network missing from `JD-LANS` gets no answer from LINDS, which sends
-  the replies out its WAN. VLAN 58 was missing from 2026-09-06 to
-  2026-10-16, and the Shield's Plex fell back to LINDS-Plex-01's public
-  address through NordVPN. VLAN 51 (no hosts) is still not sent. FRR does
-  not refresh a neighbour when a route-map changes: `vtysh -c 'clear ip bgp
-  10.255.0.2 soft out'` after editing the export.
-* **k8s export prefix-lists need `le 32`.** The Talos nodes advertise
-  specific routes only (/24 pod CIDRs, /32 service and LoadBalancer IPs),
-  never the aggregates the prefix-lists name (10.244.0.0/16, 10.96.0.0/12,
-  172.16.1.0/24). Exact-match entries never fired, so LINDS learned no route
-  back to the JD cluster and replies to JD pods were black-holed (radarr
-  "failed to fetch", 2026-09-06). `le 32` makes them match the specifics.
-  This bit despite matching VyOS's config verbatim, so the nodes' advertising
-  must have changed at some point; verify with `show ip bgp neighbors
-  10.255.0.2 advertised-routes`.
-* **`DHCP=yes` on `wan0`, not `DHCP=ipv4`.** With `WithoutRA=solicit`
-  networkd ignores the RA's request to start DHCPv6 (it assumes the client
-  already started at link setup), and that start only happens when `DHCP=`
-  includes ipv6. `ipv4` alone left the client created but never running: RA
-  default route, no address, no delegated prefix. Found at cutover.
-* **`no bgp ebgp-requires-policy` in `frr.conf`.** FRR's RFC 8212 default
-  discards every eBGP update on a neighbour without a policy, so the k8s
-  peers sat at `(Policy)` with 0 prefixes. VyOS emits the line unconditionally.
-  After adding it, existing sessions need `clear ip bgp * soft in`.
-* **LAN hosts may ping the router** (input rule 52). VyOS's input
-  default-drop with ICMP accepted only on the WAN swallowed LAN pings to
-  `10.0.50.1`; this is the one deliberate addition to the input chain.
-* **The management NIC is gone.** VM 1101 was built through `mgmt0`
-  (VLAN 53, 10.0.53.250); after cutover it was removed from Terraform along
-  with the virtio WAN, so the LAN NIC is Proxmox `net0` and the WAN is the
-  SR-IOV VF (`hostpci0`). The `output` chain's mgmt-guard rules reference an
-  interface that no longer exists and are inert.
-* **DHCP hostnames reach DNS via kea DDNS → AD**, not a hostfile: there is no
-  `hostfile-update` equivalent, and the forwarder's `linds.com.au` stub asks
-  AD anyway.
-* **Reverse DNS for leases.** kea-dhcp-ddns also writes the PTR record of
-  each lease, into the reverse zones in `reverse-ddns` of
-  `files/<site>/etc/kea/kea-dhcp-ddns.conf`. A lease whose address is in no
-  zone of that list gets no PTR record. To add a subnet:
-  1. Make its reverse zone on the DCs first: add it to `windows_dns_zones`
-     in `inventory/group_vars/windows/dns.yml`, then run
-     `ansible-playbook playbooks/windows.yml --tags dns`. If the zone does
-     not exist, Kea's updates to it fail.
-  2. Add the zone to `reverse-ddns` at the site of the subnet.
-  3. Add the zone to the `local-zone` and `forward-zone` lists in
-     `unbound.conf` at BOTH sites. Otherwise Unbound answers NXDOMAIN for it
-     (its default for private reverse zones).
-  4. Existing leases get their PTR at their next renewal
-     (`ddns-update-on-renew`). To do it at once, send
-     `{"command":"lease4-resend-ddns","arguments":{"ip-address":"<address>"}}`
-     to `/var/run/kea/kea4-ctrl-socket` for each lease.
-
-  Kea writes the PTR record only after the A record update succeeds, and it
-  replaces all PTR records of that address. A name that several devices
-  send (for example `watch`) has the A record of the device that renewed
-  last, but each device's address has its own PTR record. A new record is on
-  the DC that took the update at once. The other DCs get it by AD
-  replication, after about 3 minutes at the same site and 5-15 minutes at
-  the other site. Until then, a lookup can give NXDOMAIN, and Unbound keeps
-  that answer for up to 5 minutes (`unbound-control flush_zone <zone>`
-  removes it).
-* **VLAN 52 gets its delegated /64 but no RA** — mirrors VyOS, which had
-  `pd interface eth1.52` without a router-advert entry. Set `IPv6SendRA=yes`
-  and `Announce=yes` in `30-lan0.52.network` to change that.
-* **IPv6 input is drop-by-default** (ICMPv6, DHCPv6-client and IKE are
-  allowed). VyOS accepted everything over v6. Forward from the WAN is
-  drop-by-default too (see "Port forwards", IPv6).
 * **Remote access:** `dpd_action = clear` (a responder never re-initiates to
   a road warrior), `unique = replace` (a reconnecting client evicts its own
   stale SA), `fragmentation = yes` (mandatory over v6). To go dual-stack, add
