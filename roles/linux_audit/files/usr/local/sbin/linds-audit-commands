@@ -1,0 +1,315 @@
+#!/usr/bin/python3
+"""auditd plugin: keep the program starts out of syslog, and write one syslog
+line for each command that a person typed.
+
+auditd starts this program and gives it each audit record on standard input
+(/etc/audit/plugins.d/linds-commands.conf). The audit rule with the key
+"exec" makes a SYSCALL record, an EXECVE record and PATH records for each
+program that a login session starts. Most of them are not commands of a
+person: Ansible, a cron job, and the programs that one command starts (a
+package upgrade starts thousands).
+
+The program does two things:
+
+1. It starts the syslog plugin of the package (audisp-syslog) and gives it
+   each record that is not a part of a program start. Thus the records of
+   the watched files get to syslog as before, and the program starts do not.
+
+2. It writes a line for a command that a person typed:
+
+   - the program has a terminal (tty= is not "(none)"), and
+   - its parent is an interactive shell, or the parent is the SSH server or
+     login (the login shell, or the command of "ssh -t host command").
+
+An interactive shell is a shell that reads its commands from the terminal:
+"-bash", "bash", "bash -i". "sh -c ..." and "sh /path/script" are not.
+
+A shell runs its startup files when it starts (/etc/profile, ~/.bashrc:
+locale, dircolors, lesspipe). The program does not write what a shell starts
+in its first half second.
+
+The line (program name audit-commands, facility authpriv):
+
+    user=<login user> as=<user it runs as> tty=<terminal> ses=<session> pid=<pid> cmd=<command line>
+
+The audit log on the host has all records: ausearch -k exec -i
+
+    linds-audit-commands KEY PROGRAM [ARGUMENT ...]
+        KEY       the key of the audit rule on program starts
+        PROGRAM   the plugin that gets the other records, with its arguments
+    linds-audit-commands --test KEY
+        Write the lines to standard output, and no other records.
+
+The filter of the package (audisp-filter) is not used: in audit 4.0.2 it
+writes the last record of an event in the place of each record of the event.
+"""
+import collections
+import os
+import pwd
+import re
+import select
+import shlex
+import signal
+import subprocess
+import sys
+import syslog
+import time
+
+IDENT = "audit-commands"
+
+# The shells. A program in /etc/shells that is not a shell (screen, tmux) is
+# not here.
+SHELLS = {"sh", "bash", "rbash", "dash", "ash", "zsh", "fish", "ksh", "mksh", "tcsh", "csh"}
+
+# Options of a shell that take the next argument as their value.
+OPTIONS_WITH_VALUE = {"--rcfile", "--init-file", "-O", "+O", "-o", "+o"}
+
+# The parents that start the first program of a login on a terminal. The SSH
+# server changes its command line to "sshd-session: user@pts/0".
+LOGIN_PARENTS = ("sshd", "login")
+
+MAX_COMMAND = 2000   # characters of the command line in one syslog line
+MAX_PENDING = 256    # events that wait for their EXECVE record
+MAX_EVENTS = 1024    # program starts of which more records can come
+WAIT = 0.3           # seconds to wait for the other records of an event
+STARTUP = 0.5        # seconds after its start in which a shell runs its startup files
+
+EVENT = re.compile(r"^type=(\S+) msg=audit\((([0-9.]+):[0-9]+)\):")
+FIELD = re.compile(r' (\w+)=("[^"]*"|\S+)')
+ARGUMENT = re.compile(r' a(\d+)(?:\[(\d+)\])?=("[^"]*"|\S+)')
+HEX = re.compile(r"(?:[0-9A-Fa-f]{2})+\Z")
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def decode(value):
+    """The text of a field: auditd writes it in quotes, or as hexadecimal if
+    it has a space, a quote or a control character."""
+    if value.startswith('"'):
+        return value.strip('"')
+    if HEX.match(value):
+        try:
+            return bytes.fromhex(value).decode("utf-8", "replace")
+        except ValueError:
+            pass
+    return value
+
+
+def arguments(pieces):
+    """The arguments of an EXECVE record, in order. A long argument is in
+    parts: a1[0]=, a1[1]=."""
+    return ["".join(text for _, text in sorted(parts)) for _, parts in sorted(pieces.items())]
+
+
+def basename(argv0):
+    return os.path.basename(argv0.lstrip("-").split(":")[0].split(" ")[0])
+
+
+def interactive_shell(argv):
+    """True for a shell that reads its commands from the terminal."""
+    if not argv or basename(argv[0]) not in SHELLS:
+        return False
+    rest = iter(argv[1:])
+    for arg in rest:
+        if arg in OPTIONS_WITH_VALUE:
+            next(rest, None)
+        elif arg.startswith("--") or arg.startswith("+"):
+            continue
+        elif arg.startswith("-"):
+            if "c" in arg[1:]:
+                return False   # -c: the commands are in the next argument
+        else:
+            return False       # a script
+    return True
+
+
+def login_parent(argv):
+    return bool(argv) and basename(argv[0]).startswith(LOGIN_PARENTS)
+
+
+def command_line_of(pid):
+    """The arguments of a process that runs now, or None."""
+    try:
+        with open("/proc/%s/cmdline" % pid, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    if not raw:
+        return None
+    return [a.decode("utf-8", "replace") for a in raw.rstrip(b"\0").split(b"\0")]
+
+
+def printable(text):
+    return CONTROL.sub(lambda m: {"\n": "\\n", "\t": "\\t", "\r": "\\r"}.get(m.group(), "\\x%02x" % ord(m.group())),
+                       text)
+
+
+def render(argv):
+    """The command line, as a person can type it again."""
+    line = printable(" ".join(a if a and not re.search(r"""[\s'"\\$`!*?;&|<>(){}\[\]#~]""", a) else shlex.quote(a)
+                              for a in argv))
+    return line if len(line) <= MAX_COMMAND else line[:MAX_COMMAND] + " ..."
+
+
+class Commands:
+    def __init__(self, key, write, forward=None, parent=command_line_of, now=time.monotonic):
+        self.key = 'key="%s"' % key
+        self.write = write
+        self.forward = forward or (lambda line: None)
+        self.parent = parent
+        self.now = now
+        self.starts = collections.OrderedDict()    # the last events that are program starts
+        self.pending = collections.OrderedDict()   # event -> its SYSCALL fields and arguments
+        self.shells = collections.OrderedDict()    # pid of each interactive shell on a terminal -> its start time
+
+    def record(self, line):
+        """One record. The SYSCALL record is the first record of a program
+        start: the records with the same number after it are parts of it."""
+        m = EVENT.match(line)
+        if not m:
+            self.forward(line)
+            return
+        kind, event, when = m.groups()
+        if kind == "SYSCALL" and self.key in line:
+            self.starts[event] = True
+            while len(self.starts) > MAX_EVENTS:
+                self.starts.popitem(last=False)
+            if " tty=(none) " in line:
+                return
+            f = dict(FIELD.findall(line))
+            parent = self.parent(f.get("ppid", ""))
+            if parent is None:
+                # The parent ended. It is a shell if it started as one.
+                typed = f.get("ppid") in self.shells
+            else:
+                typed = interactive_shell(parent) or login_parent(parent)
+            # "exec command" in a shell: the shell itself becomes the command.
+            typed = typed or f.get("pid") in self.shells
+            # The startup files of the shell.
+            if float(when) - self.shells.get(f.get("ppid"), 0) < STARTUP:
+                typed = False
+            self.pending[event] = {"fields": f, "typed": typed, "pieces": {}, "has_arguments": False,
+                                   "time": self.now(), "when": float(when)}
+            while len(self.pending) > MAX_PENDING:
+                self.finish(next(iter(self.pending)))
+        elif event not in self.starts:
+            self.forward(line)
+        elif event in self.pending:
+            e = self.pending[event]
+            if kind == "EXECVE":
+                e["has_arguments"] = True
+                for index, part, value in ARGUMENT.findall(line):
+                    e["pieces"].setdefault(int(index), []).append((int(part or 0), decode(value)))
+            elif e["has_arguments"]:
+                self.finish(event)   # a record after the arguments: the event has no more of them
+
+    def idle(self):
+        """Write the events that got no more records."""
+        limit = self.now() - WAIT
+        for event in [k for k, e in self.pending.items() if e["time"] <= limit]:
+            self.finish(event)
+
+    def finish(self, event):
+        e = self.pending.pop(event)
+        f = e["fields"]
+        argv = arguments(e["pieces"]) or [decode(f.get("exe", "?"))]
+        pid = f.get("pid", "?")
+        self.shells.pop(pid, None)
+        if interactive_shell(argv):
+            self.shells[pid] = e["when"]
+            while len(self.shells) > 4096:
+                self.shells.popitem(last=False)
+        if not e["typed"]:
+            return
+        line = "user=%s as=%s tty=%s ses=%s pid=%s cmd=%s" % (
+            name(f, "AUID", "auid"), name(f, "EUID", "euid"), f.get("tty", "?"), f.get("ses", "?"), pid,
+            render(argv))
+        self.write(line.encode("utf-8", "replace").decode("utf-8"))
+
+
+def name(fields, enriched, number):
+    """The name of a user. auditd adds AUID="name" if log_format is ENRICHED."""
+    if enriched in fields:
+        return printable(decode(fields[enriched])).replace(" ", "_")
+    uid = fields.get(number, "?")
+    try:
+        return pwd.getpwuid(int(uid)).pw_name
+    except (ValueError, KeyError):
+        return uid
+
+
+def drop_privileges():
+    """auditd starts a plugin as root. The program needs only its standard
+    input, /proc/<pid>/cmdline (all users can read it) and the syslog socket."""
+    if os.geteuid() != 0:
+        return
+    try:
+        nobody = pwd.getpwnam("nobody")
+        os.setgroups([])
+        os.setgid(nobody.pw_gid)
+        os.setuid(nobody.pw_uid)
+    except (KeyError, OSError) as e:
+        syslog.syslog(syslog.LOG_WARNING, "cannot change to the user nobody (%s): the plugin runs as root" % e)
+
+
+def main(argv):
+    args = [a for a in argv if a != "--test"]
+    if not args or ("--test" not in argv and len(args) < 2):
+        sys.stderr.write(__doc__)
+        return 2
+    key, program = args[0], args[1:]
+    syslog.openlog(IDENT, 0, syslog.LOG_AUTHPRIV)
+    # auditd sends SIGHUP when it reads its configuration again.
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    if "--test" in argv:
+        forward = None
+
+        def write(line):
+            sys.stdout.write(line + "\n")
+            sys.stdout.flush()
+    else:
+        # The plugin starts as root, as auditd starts it.
+        child = subprocess.Popen(program, stdin=subprocess.PIPE)
+        drop_privileges()
+
+        def forward(line):
+            # If the plugin ended, the write fails and this program ends:
+            # auditd then starts the two again.
+            child.stdin.write(line.encode("utf-8", "surrogateescape") + b"\n")
+
+        def write(line):
+            syslog.syslog(syslog.LOG_INFO, line)
+    commands = Commands(key, write, forward)
+    data = b""
+    while True:
+        ready, _, _ = select.select([0], [], [], WAIT if commands.pending else None)
+        if not ready:
+            commands.idle()
+            continue
+        chunk = os.read(0, 65536)
+        if not chunk:
+            break   # auditd closed the pipe
+        data += chunk
+        *lines, data = data.split(b"\n")
+        for raw in lines:
+            line = raw.decode("utf-8", "surrogateescape")
+            try:
+                commands.record(line)
+            except (ValueError, KeyError, IndexError, TypeError) as e:
+                # A record in a form that the program does not know. It is
+                # better to give syslog one record too many.
+                syslog.syslog(syslog.LOG_WARNING, "cannot read a record: %r" % e)
+                if forward:
+                    forward(line)
+        if forward:
+            child.stdin.flush()
+        commands.idle()
+    for event in list(commands.pending):
+        commands.finish(event)
+    if forward:
+        child.stdin.close()
+        child.wait()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

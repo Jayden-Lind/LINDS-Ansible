@@ -1,5 +1,5 @@
 ---
-# The restart is first: it starts the syslog plugin. Then the rules load.
+# The restart is first: it starts the plugins. Then the rules load.
 - name: Restart auditd
   ansible.builtin.systemd_service:
     name: auditd

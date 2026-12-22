@@ -72,6 +72,7 @@ jobs:
       - name: Unit tests of the scripts that go to the hosts
         run: |
           python3 -m unittest discover -s roles/router/tests
+          python3 -m unittest discover -s roles/linux_audit/tests
           python3 -m unittest discover -s roles/storage_health/tests
 
       # Each test makes network namespaces, loads the rules of a router and
