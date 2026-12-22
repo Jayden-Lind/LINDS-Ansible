@@ -1,4 +1,4 @@
-# Managed by LINDS-Ansible: roles/router/files/etc/systemd/network/30-lan0.99.network. Cellular backup WAN, a VLAN on the
+# Managed by LINDS-Ansible: roles/router/files/jd/etc/systemd/network/30-lan0.99.network. Cellular backup WAN, a VLAN on the
 # LAN trunk. Same shape as wan0: address from DHCP, default route owned by
 # wan-failover, its own always-present default in table 1002 for the health
 # check (1001 is wan0's; 90/100 belong to the WireGuard tunnels). No RA: the WAN's RA supplies the v6 default.

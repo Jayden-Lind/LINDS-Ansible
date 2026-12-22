@@ -1,8 +1,7 @@
 ---
-# FRR: static routes + BGP (files/<router_site>/etc/frr/frr.conf). VyOS
-# `protocols` is FRR underneath, so the config is the same dialect. Changes
-# go through frr-reload.py (systemctl reload), which diffs and leaves
-# untouched sessions alone.
+# FRR: static routes + BGP (files/<router_site>/etc/frr/frr.conf). Changes go
+# through frr-reload.py (systemctl reload), which diffs and leaves untouched
+# sessions alone.
 
 - name: FRR files
   ansible.builtin.copy:

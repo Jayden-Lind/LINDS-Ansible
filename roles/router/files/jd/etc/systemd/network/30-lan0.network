@@ -1,12 +1,13 @@
-# Managed by LINDS-Ansible: roles/router/files/etc/systemd/network/30-lan0.network. LAN trunk: untagged
+# Managed by LINDS-Ansible: roles/router/files/jd/etc/systemd/network/30-lan0.network. LAN trunk: untagged
 # 10.0.50.0/24 plus the VLAN sub-interfaces.
 # Addresses appear with carrier, as on any Linux box. Daemons that bind the
 # service addresses before the link is up (a router still being built with
 # lan0 held down at the hypervisor) rely on net.ipv4.ip_nonlocal_bind=1 from
 # sysctl.d/90-router.conf. Do NOT add ConfigureWithoutCarrier here: with it,
 # 10.0.53.1 exists on the link-down lan0.53 while the build management leg
-# on VLAN 53 uses VyOS at 10.0.53.1 as its gateway, and the kernel discards
-# VyOS's ARP requests as martian-source (they come from a "local" address).
+# on VLAN 53 uses the router in service at 10.0.53.1 as its gateway, and the
+# kernel discards the ARP requests of that router as martian-source (they come
+# from a "local" address).
 # No IPv6AcceptRA: this is the interface the router sends RAs on; accepting
 # them would let a rogue RA on the LAN install a default route on the router.
 [Match]

@@ -2,7 +2,7 @@
 # Troubleshooting and metrics: the `router` command (files/usr/local/sbin/
 # router), its summary at login, the router-metrics timer, and three
 # Prometheus exporters (node, FRR, smokeping) for LINDS-Kubernetes
-# base/monitoring/router-metrics.yaml and its Router dashboard. The exporters
+# monitoring/core/router-metrics.yaml and its Router dashboard. The exporters
 # listen on the cluster network only: the address is in each site's
 # files/<site>/etc/default/, the opening is nftables input rule 16.
 

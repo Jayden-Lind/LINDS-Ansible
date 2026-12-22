@@ -25,7 +25,7 @@ Config is JSON (LINDS-Ansible roles/router renders it). The Controller is a
 pure state machine with no I/O so it can be unit-tested; the Runner does the
 pinging and the `ip route` calls.
 
-Managed by LINDS-Ansible (roles/router/files/wan-failover).
+Managed by LINDS-Ansible (roles/router/files/usr/local/sbin/wan-failover).
 """
 from __future__ import annotations
 

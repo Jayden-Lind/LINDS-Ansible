@@ -31,7 +31,7 @@ the name of the real domain.
 2. Run `ansible-playbook playbooks/windows.yml --tags gpo,directory` to make
    the OUs, groups, users, the GPOs that the code owns, and the GPO links.
 3. Import the other GPOs from `windows-state/gpo/*/backup` with `Import-GPO`.
-4. Restore the CA with `windows-ca.yml`.
+4. Restore the CA with `ansible-playbook playbooks/windows.yml --tags ca`.
 5. Make the file servers with `windows/promote.yml`.
 
 **NOTE:** Every account gets a new identity (SID). The permissions on the NAS

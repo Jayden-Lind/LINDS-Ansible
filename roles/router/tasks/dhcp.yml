@@ -1,6 +1,5 @@
 ---
-# kea (the DHCP server behind VyOS 1.4's `service dhcp-server`) plus its DDNS
-# companion, which pushes leases into AD DNS on the DC pair.
+# kea plus its DDNS companion, which pushes leases into AD DNS on the DC pair.
 #
 # Validation goes through a candidate file inside /etc/kea, checked as the
 # _kea user: Debian confines the kea binaries with AppArmor (no dac_override,
