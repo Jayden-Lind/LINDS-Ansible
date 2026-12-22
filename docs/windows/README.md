@@ -136,12 +136,6 @@ with `-e bootstrap_address=<address>`.
   scavenging is off.
 - `Optimize-Volume -ReTrim` fails on all servers with `0x80070001`. See
   [runbooks/thin-storage.md](runbooks/thin-storage.md).
-- `jd-dc-01` has 8 GB free on `C:`. It has two scheduled tasks
-  `ShadowCopyVolume{...}` for volumes that do not exist.
-- `jd-dc-01` is not yet built from the template. `jd-fs-01` is (VM 1113, 19
-  October 2026).
-- `linds-dc2` reports that Windows is not activated. The other servers were
-  not checked.
 - On the LINDS host, VM 102 (`LINDS-DC-old`) and VM 110 (`LINDS-DC2-old`) are
   off and can go. Do not start them. Since 22 December 2026, VM 102 has only
   its old system disk: VM 113 (`linds-dc`) owns the NAS disk.

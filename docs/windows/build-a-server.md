@@ -25,8 +25,9 @@ file and run `linds-ansible-deploy --retry`. See [deploy/README.md](../../deploy
 
 ## Procedure
 
-1. In `LINDS-Terraform/proxmox`, make the VM with a targeted apply:
-   `terraform apply -target=proxmox_virtual_environment_vm.<name>`.
+1. In `LINDS-Terraform/proxmox`, add a `module` block for the VM with the
+   source `./modules/windows-server`. Then make the VM with a targeted apply:
+   `terraform apply -target=module.<name>`.
 
    **WARNING:** Never run `terraform apply` without `-target` there.
 
