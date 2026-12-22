@@ -6,6 +6,9 @@ hardening, the trim, the kernel command line, the LINDS CA and the log
 forwarding. It does not apply the other parts of the role. It also applies
 the role `linux_audit`.
 
+If the host is lost, see
+[docs/rebuild-the-jump-host.md](../docs/rebuild-the-jump-host.md).
+
 ## Before you start
 
 - Run the commands from the repository root, on `jd-jump-01`. The inventory
