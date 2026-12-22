@@ -1,6 +1,13 @@
 {{ ansible_managed | comment }}
 ## LINDS-Ansible roles/linux_audit. The alerts that read the keys are in
 ## LINDS-Kubernetes monitoring/security/rules.yaml.
+{% if linux_audit_load_again_after | length > 0 %}
+
+## Do not stop at a rule that the kernel refuses. At boot,
+## {{ linux_audit_load_again_after }} has not mounted some of the paths below. Without
+## this line, the load fails and auditd does not start.
+-i
+{% endif %}
 
 ## Records that auditd does not keep.
 {% for type in linux_audit_excluded_types + (['PROCTITLE'] if linux_audit_log_commands | bool else []) %}

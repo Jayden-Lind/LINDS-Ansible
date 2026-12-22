@@ -24,6 +24,8 @@ change to the files that control logins, root access and automatic starts.
    program that a login session starts, and writes
    `/etc/rsyslog.d/10-linds-audit.conf`.
 7. Starts `auditd` and enables `auditd` and `audit-rules` at boot.
+8. If `linux_audit_load_again_after` has the name of a service: installs and
+   enables `linds-audit-rules.service`. See "Watched files that appear late".
 
 The role does not change the rules of the package in
 `/etc/audit/rules.d/audit.rules`. In `/etc/audit/auditd.conf` it changes only
@@ -51,6 +53,24 @@ Each change makes three or more lines with the same number in
 `auid` is the user that started the login session. It stays the same through
 `sudo`. A daemon, for example the package manager of an automatic upgrade,
 has no login session: `auid=4294967295` and `AUID="unset"`.
+
+### Watched files that appear late
+
+At boot, `audit-rules.service` loads the rules before most services start.
+`auditd` requires it: if the load fails, `auditd` does not start. By default
+the load fails if one watched path has no directory yet.
+
+On a Proxmox host, `pve-cluster.service` mounts `/etc/pve` later in the boot.
+`linux_audit_load_again_after` has the name of this service. With it, the role
+does two things:
+
+- It writes `-i` in the rules file. The load then continues after a rule that
+  the kernel refuses, and `auditd` starts with the other rules.
+- It installs `linds-audit-rules.service`. This unit loads all the rules again
+  after each start of the service. It fails if a rule is still not there.
+
+The kernel removes the rules of a file system that goes away. A restart of
+`pve-cluster` does this too. The unit then loads the rules again.
 
 ### The commands
 
@@ -127,6 +147,7 @@ The alerts that read the keys are in LINDS-Kubernetes,
 | `linux_audit_excluded_types` | 24 record types | The record types that `auditd` does not keep. See `defaults/main.yml` for the reason. |
 | `linux_audit_watches` | See `defaults/main.yml` | The watches of all hosts. Each item has a `key` and a list of `paths`. |
 | `linux_audit_extra_watches` | `[]` | More watches for one host or one group, in the same form. `inventory/group_vars/hypervisors.yml` sets the files of Proxmox. |
+| `linux_audit_load_again_after` | `""` | The systemd service that mounts a directory with watched files, if `auditd` starts before it at boot. `inventory/group_vars/hypervisors.yml` sets `pve-cluster.service`. |
 | `linux_audit_log_commands` | `true` | Record each program that a login session of a user (UID 1000 and up) starts. To stop it for one host, set it to `false` in `inventory/host_vars/<host>/`. |
 | `linux_audit_log_root_commands` | `false` | Record the login sessions of `root` too. For a host where `root` logs in directly: `inventory/group_vars/hypervisors.yml` sets it for the Proxmox hosts. cron gives its jobs a login session of `root` there, so the jobs of the cron of `root` make records too. |
 | `linux_audit_commands_key` | `exec` | The key of the rules on program starts. |

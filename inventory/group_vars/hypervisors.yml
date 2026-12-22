@@ -14,6 +14,9 @@ linux_audit_extra_watches:
       - /etc/pve/priv/token.cfg
       - /etc/pve/priv/tfa.cfg
 
+# This service mounts /etc/pve. At boot, auditd starts before it.
+linux_audit_load_again_after: pve-cluster.service
+
 # root logs in directly on a Proxmox host: record the commands of its login
 # sessions too.
 linux_audit_log_root_commands: true

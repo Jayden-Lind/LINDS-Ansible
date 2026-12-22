@@ -5,9 +5,13 @@
     name: auditd
     state: restarted
 
+# With -i in the rules (linux_audit_load_again_after), the exit code is 0 even
+# if the kernel refuses a rule. The text on standard error is still there.
 - name: Load the audit rules
   ansible.builtin.command: augenrules --load
+  register: linux_audit_load
   changed_when: true
+  failed_when: linux_audit_load.rc != 0 or 'There was an error' in linux_audit_load.stderr
 
 - name: Restart rsyslog for the audit lines
   ansible.builtin.systemd_service:

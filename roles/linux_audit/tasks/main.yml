@@ -53,6 +53,18 @@
   when: linux_audit_configure
   notify: Load the audit rules
 
+- name: Install the unit that loads the rules again
+  ansible.builtin.template:
+    src: linds-audit-rules.service.j2
+    dest: /etc/systemd/system/linds-audit-rules.service
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - linux_audit_configure
+    - linux_audit_load_again_after | length > 0
+  register: linux_audit_unit
+
 # The package has the plugin, with "active = no".
 - name: Send the audit records to syslog
   ansible.builtin.lineinfile:
@@ -108,3 +120,15 @@
     name: audit-rules
     enabled: true
   when: linux_audit_configure
+
+# In a check before the first installation, systemd does not know the unit.
+- name: Load the rules again after each start of the service that mounts files
+  ansible.builtin.systemd_service:
+    name: linds-audit-rules
+    daemon_reload: "{{ linux_audit_unit is changed }}"
+    state: started
+    enabled: true
+  when:
+    - linux_audit_configure
+    - linux_audit_load_again_after | length > 0
+    - not (ansible_check_mode and linux_audit_unit is changed)
