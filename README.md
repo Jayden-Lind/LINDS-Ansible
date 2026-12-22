@@ -53,7 +53,7 @@ what a merge applies to the hosts.
 | `deploy/` | The deploy on merge |
 | `scripts/` | Helper scripts, for example `winrun.py` and `windows_state.py` |
 | `windows-state/` | The captured state of the Windows domain, and the CA backup |
-| `docs/` | The Windows overview and runbooks, and the style guide |
+| `docs/` | The Windows overview and runbooks, how to rebuild the jump host, and the style guide |
 
 ## Playbooks
 
