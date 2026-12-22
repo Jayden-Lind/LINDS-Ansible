@@ -81,6 +81,11 @@ linux_audit_watches:
 # More watches for one host or one group, in the same form.
 linux_audit_extra_watches: []
 
+# The systemd service that mounts a directory with watched files, if there is
+# one. auditd starts before it at boot. The role then loads the rules again
+# after each start of this service.
+linux_audit_load_again_after: ""
+
 # The key of the watch on each authorized_keys file. The role watches the
 # file of root and of each user below /home that has a .ssh directory.
 linux_audit_ssh_keys_key: ssh-keys

@@ -1,0 +1,20 @@
+# Managed by LINDS-Ansible: roles/linux_audit/templates/linds-audit-rules.service.j2.
+# {{ linux_audit_load_again_after }} mounts a directory with watched files after auditd
+# starts. The kernel has no rule for a path that does not exist, and it removes
+# the rule when the file system of the path goes away. This unit loads all the
+# rules again after each start of {{ linux_audit_load_again_after }}.
+[Unit]
+Description=Load the audit rules after {{ linux_audit_load_again_after }}
+After={{ linux_audit_load_again_after }} auditd.service
+PartOf={{ linux_audit_load_again_after }}
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/augenrules --load
+# With -i in the rules, augenrules does not fail if the kernel refuses a rule.
+# This command fails if the kernel has fewer rules than the file.
+ExecStart=/bin/sh -c 'test "$$(auditctl -l | wc -l)" -ge "$$(grep -c "^-[aw]" /etc/audit/audit.rules)"'
+
+[Install]
+WantedBy={{ linux_audit_load_again_after }}
