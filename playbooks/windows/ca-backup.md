@@ -46,4 +46,4 @@ certificates that the whole domain trusts.
    `Restore-CARoleService -Path <folder> -Password <password> -Force`.
 4. Import the registry settings with `reg import`.
 
-`windows-ca.yml` does these steps for you.
+`playbooks/windows.yml --tags ca` does these steps for you (role `windows_ca`).

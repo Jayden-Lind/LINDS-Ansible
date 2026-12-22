@@ -1,4 +1,4 @@
-# Managed by LINDS-Ansible: roles/router/files/etc/systemd/system/nic-tuning.service.
+# Managed by LINDS-Ansible: roles/router/files/jd/etc/systemd/system/nic-tuning.service.
 # ethtool knobs systemd .link files cannot express, applied once the renamed
 # devices exist.
 #   wan0 rx ring 1024 -> 8192 (the VF's maximum): absorbs bursts without drops.

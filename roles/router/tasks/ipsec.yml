@@ -1,8 +1,7 @@
 ---
 # strongSwan through swanctl.conf (files/<router_site>/etc/swanctl/
-# swanctl.conf). The credentials come from the same vault values the vyos
-# role fed VyOS's PKI store — bare base64 DER — wrapped as PEM by the to_pem
-# filter. Every router has the site-to-site certificate (one certificate,
+# swanctl.conf). The credentials are vault values: bare base64 DER, wrapped as
+# PEM by the to_pem filter. Every router has the site-to-site certificate (one certificate,
 # both ends). A site with remote access (router_road_warrior) also gets the
 # two server certificates of the remote access (one from linds-CA, one from
 # linds-CA-G2), the certificate of linds-CA-G2, and the EAP users, which

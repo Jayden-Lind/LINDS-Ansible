@@ -26,7 +26,7 @@ router_kernel_backports: true
 # peer values are vault secrets); its .network with the policy routing is a
 # plain file: files/linds/etc/systemd/network/30-wg101.network. host_name:
 # re-resolved by the wg-reresolve timer when NordVPN rotates the server
-# behind the name (VyOS: `peer nordvpn host-name`).
+# behind the name.
 router_wireguard_tunnels:
   - name: wg101
     mtu: 1420

@@ -13,7 +13,7 @@ targets:
     interval: 1s
     network: ip6
     protocol: icmp
-  # The LINDS router (linds-vyos-01 until its replacement), over ipsec0
+  # The LINDS router, over ipsec0
   - hosts: [10.255.0.2]
     interval: 1s
     network: ip4

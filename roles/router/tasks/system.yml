@@ -16,8 +16,8 @@
     content: "{{ router_timezone }}\n"
     mode: '0644'
 
-# The router's own resolver is a static file (VyOS `system name-server`);
-# resolved would otherwise keep rewriting it.
+# The router's own resolver is a static file; resolved would otherwise keep
+# rewriting it.
 - name: systemd-resolved unit present?
   ansible.builtin.stat:
     path: /usr/lib/systemd/system/systemd-resolved.service

@@ -1,12 +1,11 @@
 # router role
 
 Builds the Debian 13 routers from plain config files: **jd-router-01**, which
-replaced jd-vyos-01 on 2026-09-06, and **linds-router-01**, which replaces
-linds-vyos-01 ([its own section](#linds-router-01) has what it is, how it is
-built beside VyOS and the cutover). The VMs come from LINDS-Terraform
-(`proxmox/vms-jd-router.tf`, `proxmox/vms-linds-router.tf`: Debian
-genericcloud image, a management NIC for the build, LAN and WAN NICs created
-link-down); this role turns one into the router.
+replaced jd-vyos-01 on 2026-09-06, and **linds-router-01**, which replaced
+linds-vyos-01 on 2026-11-06 ([its own section](#linds-router-01) has what it
+is and where it is not like JD's). The VMs come from LINDS-Terraform
+(`proxmox/vms-jd-router.tf`, `proxmox/vms-linds-router.tf`, from the Debian
+genericcloud image); this role turns one into the router.
 
 Most of this file was written about jd-router-01 and still reads that way.
 Where it names an interface, an address or a VLAN without saying whose, it is
@@ -65,21 +64,19 @@ it does not uninstall it, with one exception: the remote-access certificate,
 its key and the EAP users are removed, because the credential directories
 are pruned to what the site should hold.
 
-Two things to know about files that existed before the split (2026-10):
+**A changed comment is a changed file.** The deploy restarts the daemon of the
+file, deletes and makes again the interface of a changed `.netdev`, and
+reboots the box for a changed `.link`. To change only a comment, first write
+the same text to the file on the router by hand. The deploy then finds no
+difference. For Kea, also write the copy that the role validates,
+`/etc/kea/.<file>.candidate`.
 
-* **Their first line still gives the old path** (`roles/router/files/etc/…`
-  for what is now `files/jd/etc/…`). The files were moved without a byte
-  changed so that nothing on jd-router-01 changed with them. Correcting the
-  line is a content change like any other: every daemon is restarted, a
-  changed `.netdev` gets its interface deleted and recreated, and a changed
-  `.link` reboots the box. Do it in an upgrade run (`-e
-  router_apt_upgrade=true`), which reboots anyway.
-* **The WireGuard `.netdev` files and keys are written by `wireguard.yml`**,
-  not `network.yml`, so `--tags wireguard` is the tag for a tunnel change.
-  They were moved behind `firewall.yml` because a tunnel starts handshaking
-  the moment its netdev exists: on a router still being built that would be
-  out of the management NIC, through the router it is about to replace, with
-  that router's key.
+**The WireGuard `.netdev` files and keys are written by `wireguard.yml`**,
+not `network.yml`, so `--tags wireguard` is the tag for a tunnel change.
+They were moved behind `firewall.yml` because a tunnel starts handshaking
+the moment its netdev exists: on a router still being built that would be
+out of the management NIC, through the router it is about to replace, with
+that router's key.
 
 ## Running it
 
@@ -490,9 +487,10 @@ rules).
 * **nftables is validated before install** (`nft -c`), as are the kea files.
   FRR and Suricata are validated after the daemons are up, in `validate.yml`.
 * **No `ConfigureWithoutCarrier` on the LAN side.** With it, `10.0.53.1` would
-  exist on the link-down `lan0.53` during the build, and the kernel would
-  discard VyOS's ARP requests on VLAN 53 as martian-source (they come from
-  what is then a local address) — the management leg goes dark. Addresses
+  exist on the link-down `lan0.53` during a build, and the kernel would
+  discard the ARP requests of the router in service on VLAN 53 as
+  martian-source (they come from what is then a local address) — the
+  management leg goes dark. Addresses
   appear with carrier; daemons bind ahead of that via `ip_nonlocal_bind`.
 * **The firewall replaces its own table, not the ruleset.** `nftables.conf`
   starts with `table inet router` / `delete table inet router`, so a reload
@@ -1053,18 +1051,19 @@ rules).
   2026-10-14 the `LINDS` SA stayed bound to the modem's 192.168.0.87 for a
   day and a half, its packets leaving by wan0 only because rule 200
   masqueraded them. The move is a MOBIKE path check, which tries every
-  address the peer has advertised and keeps the first that answers, so it
-  can land on IPv6 for as long as LINDS answers IKE over IPv6. linds-vyos-01
-  does, and the test on 2026-10-15 moved the tunnel to IPv6. After a
-  failover, `swanctl --list-sas --ike LINDS` should show IPv4 addresses; if
-  it shows IPv6, `swanctl --terminate --ike LINDS` and JD dials again over
-  IPv4 within a second.
-* **LINDS refuses a new tunnel from the cellular backup.** linds-vyos-01
-  accepts IKE only from `jd.linds.com.au` (the fixed line). It answers a
-  dial from the cellular address with NO_PROPOSAL_CHOSEN, and charon does
-  not retry that answer. An SA that already exists can move to the backup
-  (MOBIKE, above), but a new one cannot start there. At boot the backup is
-  the default route for the first ~15 s, so the first dial always fails.
+  address the peer has advertised and keeps the first that answers.
+  linds-router-01 accepts IKE over IPv4 only (its input rule 3), so the
+  tunnel stays on IPv4. linds-vyos-01 answered over IPv6 too, and the test on
+  2026-10-15 moved the tunnel there. After a failover, `swanctl --list-sas
+  --ike LINDS` must show IPv4 addresses; if it shows IPv6, `swanctl
+  --terminate --ike LINDS` and JD dials again over IPv4 within a second.
+* **LINDS refuses a new tunnel from the cellular backup.** linds-router-01
+  accepts IKE only from `jd.linds.com.au` (`remote_addrs`), the fixed line.
+  It answers a dial from the cellular address with NO_PROPOSAL_CHOSEN, and
+  charon does not retry that answer. An SA that already exists can move to
+  the backup (MOBIKE, above), but a new one cannot start there. With the
+  backup on, it is the default route for the first ~15 s of a boot, so the
+  first dial always fails.
   The trap dials again when traffic goes into `ipsec0`: FRR connects to
   10.255.0.2 every 10 s (`timers connect 10`), and after a failed dial the
   kernel waits `xfrm_acq_expires` (60 s, in jd's `strongswan.d/router.conf`;
@@ -1082,12 +1081,11 @@ rules).
   the default is 180 s). At a reboot, the tunnel can go down before the
   router's Cease goes through it. On 2026-11-06 JD then kept the old session
   and its routes for the full 180 s: 3 min 18 s to recover.
-* **Two `LINDS` SAs at once** happen when both ends dial at the same moment;
-  a VyOS IPsec commit does that, since VyOS dials again on reload while JD's
-  trap does too. While LINDS is still linds-vyos-01, never terminate one of
-  them by id: on 2026-10-15 VyOS kept sending on the deleted one, and
-  LINDS→JD traffic was lost for 75 seconds until the whole connection was
-  terminated (`swanctl --terminate --ike LINDS`) and JD dialled again.
+* **Two `LINDS` SAs at once** happen when both ends dial at the same moment:
+  each end has a trap that dials. Do not terminate one of them by id. On
+  2026-10-15 the LINDS router (linds-vyos-01 then) kept sending on the deleted
+  one, and LINDS→JD traffic was lost for 75 seconds. Terminate the whole
+  connection (`swanctl --terminate --ike LINDS`): the trap dials again.
 * **BGP import from the cluster is filtered** (`RM-K8S-IN` in jd's
   `frr.conf`): the pod CIDRs, the service range and the LoadBalancer pool
   (`K8S-PODS`, `K8S-SVC`, `K8S-EXT`), nothing else. The peer group accepts
