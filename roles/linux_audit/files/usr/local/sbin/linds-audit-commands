@@ -26,7 +26,8 @@ An interactive shell is a shell that reads its commands from the terminal:
 
 A shell runs its startup files when it starts (/etc/profile, ~/.bashrc:
 locale, dircolors, lesspipe). The program does not write what a shell starts
-in its first half second.
+in its first half second. This includes what the shell starts in a subshell:
+"$(command)" and "(command)".
 
 The line (program name audit-commands, facility authpriv):
 
@@ -138,6 +139,16 @@ def command_line_of(pid):
     return [a.decode("utf-8", "replace") for a in raw.rstrip(b"\0").split(b"\0")]
 
 
+def parent_of(pid):
+    """The parent of a process that runs now, or None."""
+    try:
+        with open("/proc/%s/stat" % pid, "rb") as f:
+            # pid (name) state ppid ... The name can have spaces and brackets.
+            return f.read().rsplit(b")", 1)[1].split()[1].decode()
+    except (OSError, IndexError):
+        return None
+
+
 def printable(text):
     return CONTROL.sub(lambda m: {"\n": "\\n", "\t": "\\t", "\r": "\\r"}.get(m.group(), "\\x%02x" % ord(m.group())),
                        text)
@@ -151,11 +162,12 @@ def render(argv):
 
 
 class Commands:
-    def __init__(self, key, write, forward=None, parent=command_line_of, now=time.monotonic):
+    def __init__(self, key, write, forward=None, parent=command_line_of, above=parent_of, now=time.monotonic):
         self.key = 'key="%s"' % key
         self.write = write
         self.forward = forward or (lambda line: None)
         self.parent = parent
+        self.above = above
         self.now = now
         self.starts = collections.OrderedDict()    # the last events that are program starts
         self.pending = collections.OrderedDict()   # event -> its SYSCALL fields and arguments
@@ -185,7 +197,7 @@ class Commands:
             # "exec command" in a shell: the shell itself becomes the command.
             typed = typed or f.get("pid") in self.shells
             # The startup files of the shell.
-            if float(when) - self.shells.get(f.get("ppid"), 0) < STARTUP:
+            if typed and float(when) - self.shells.get(self.shell_of(f.get("ppid")), 0) < STARTUP:
                 typed = False
             self.pending[event] = {"fields": f, "typed": typed, "pieces": {}, "has_arguments": False,
                                    "time": self.now(), "when": float(when)}
@@ -201,6 +213,18 @@ class Commands:
                     e["pieces"].setdefault(int(index), []).append((int(part or 0), decode(value)))
             elif e["has_arguments"]:
                 self.finish(event)   # a record after the arguments: the event has no more of them
+
+    def shell_of(self, pid):
+        """The shell that started on a terminal, for a process that is this
+        shell or a subshell of it. A subshell is a copy of the shell: it has
+        the same command line and a different process number."""
+        for _ in range(4):
+            if pid in self.shells:
+                return pid
+            if not interactive_shell(self.parent(pid) or []):
+                return None
+            pid = self.above(pid)
+        return None
 
     def idle(self):
         """Write the events that got no more records."""

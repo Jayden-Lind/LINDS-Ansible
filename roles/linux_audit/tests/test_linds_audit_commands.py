@@ -36,11 +36,13 @@ class CommandsTest(unittest.TestCase):
     def setUp(self):
         self.lines = []
         self.parents = {100: ["-bash"]}
+        self.above = {}
         self.clock = 0.0
         self.forwarded = []
         self.commands = plugin.Commands(
             "exec", self.lines.append, self.forwarded.append,
             parent=lambda pid: self.parents.get(int(pid)) if pid else None,
+            above=lambda pid: self.above.get(int(pid)) if pid else None,
             now=lambda: self.clock)
 
     def feed(self, *records):
@@ -108,6 +110,24 @@ class CommandsTest(unittest.TestCase):
                   path(2, when=1000.1),
                   syscall(3, 202, 100, when=1002.0), execve(3, '"uptime"', when=1002.0), path(3, when=1002.0))
         self.assertEqual([line.split(" cmd=")[1] for line in self.lines], ["-bash", "uptime"])
+
+    def test_the_startup_files_start_programs_in_a_subshell(self):
+        # "$(find ... | head -n 1)" in a startup file: the parent of the
+        # programs is a copy of the shell, and the parent of that copy too.
+        self.parents.update({50: ["sshd-session: admin@pts/0"], 110: ["-bash"], 111: ["-bash"]})
+        self.above.update({110: "100", 111: "110"})
+        self.feed(syscall(1, 100, 50, when=1000.0), execve(1, '"-bash"', when=1000.0), path(1, when=1000.0),
+                  syscall(2, 201, 110, when=1000.1), execve(2, '"find"', '"/usr/bin"', when=1000.1),
+                  path(2, when=1000.1),
+                  syscall(3, 202, 111, when=1000.2), execve(3, '"head"', when=1000.2), path(3, when=1000.2),
+                  syscall(4, 203, 110, when=1003.0), execve(4, '"date"', when=1003.0), path(4, when=1003.0))
+        self.assertEqual([line.split(" cmd=")[1] for line in self.lines], ["-bash", "date"])
+
+    def test_a_subshell_of_a_shell_that_started_before_the_program(self):
+        self.parents[110] = ["-bash"]
+        self.above[110] = "100"
+        self.feed(syscall(1, 201, 110), execve(1, '"date"'), path(1))
+        self.assertEqual([line.split(" cmd=")[1] for line in self.lines], ["date"])
 
     def test_a_command_of_a_shell_that_ended(self):
         self.parents[60] = ["su", "-"]
