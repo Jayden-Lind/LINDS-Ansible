@@ -22,9 +22,10 @@ ok()   { PASS=$((PASS+1)); echo "  PASS  $*"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL  $*"; }
 mkns() { unshare -n sleep 120 >/dev/null 2>&1 & echo $!; }
 in_() { local pid=$1; shift; nsenter -t "$pid" -n "$@"; }
+. "$(dirname "$0")/balanced-address.sh"
 
 TRUNK=$(mkns); C52=$(mkns); C53=$(mkns); C58=$(mkns); INET=$(mkns); WG=$(mkns)
-trap 'kill $TRUNK $C52 $C53 $C58 $INET $WG 2>/dev/null; rm -f /tmp/nstest.*.$$' EXIT
+trap 'kill $TRUNK $C52 $C53 $C58 $INET $WG $BALANCED_PIDS 2>/dev/null; rm -f /tmp/nstest.*.$$' EXIT
 sleep 0.3
 ip link set lo up
 sysctl -qw net.ipv4.ip_forward=1 net.ipv4.conf.all.rp_filter=2 net.ipv4.conf.default.rp_filter=2
@@ -191,6 +192,19 @@ xfer $TRUNK 10.0.50.20 $C53 "VLAN 53 -> LAN (both on the trunk)"
 xfer $C53 10.0.53.9 $TRUNK "LAN -> VLAN 53 (both on the trunk)"
 xfer $C52 10.0.52.9 $TRUNK "LAN -> VLAN 52 (both on the trunk)"
 xfer $C52 10.0.52.9 $C53 "VLAN 53 -> VLAN 52 (both on the trunk)"
+echo "== a load balancer address with two nodes on VLAN 53"
+balanced_start $C53 10.0.53.9 10.0.53.1 10.0.53.202 10.0.53.203 172.16.1.12
+# k8s-port-forward makes such a table for the ports that a Service publishes.
+nft -f - <<'NFT'
+table ip test_port_forward {
+    chain prerouting {
+        type nat hook prerouting priority dstnat - 10; policy accept;
+        iifname "wan0" tcp dport 443 dnat to 172.16.1.12:443
+    }
+}
+NFT
+n=$(balanced $INET 203.0.113.2 load); [ "$n" = 40 ] && ok "internet -> the address: 40 of 40 downloads arrive" || bad "internet -> the address: only $n of 40 downloads arrive"
+n=$(balanced $TRUNK 172.16.1.12 idle); [ "$n" = 40 ] && ok "LAN -> the address: 40 of 40 idle connections stay open" || bad "LAN -> the address: only $n of 40 idle connections stay open"
 # --- IPv6. The main LAN gets 2001:db8:50::/64 and the internet is
 # 2001:db8:ffff::10 beyond the WAN (2001:db8:fe::/64).
 sysctl -qw net.ipv6.conf.all.forwarding=1

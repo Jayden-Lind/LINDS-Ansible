@@ -25,9 +25,10 @@ bad()  { FAIL=$((FAIL+1)); echo "  FAIL  $*"; }
 check() { local want=$1; shift; local desc=$1; shift; if "$@" >/dev/null 2>&1; then got=yes; else got=no; fi; [ "$got" = "$want" ] && ok "$desc" || bad "$desc (wanted $want, got $got)"; }
 mkns() { unshare -n sleep 600 >/dev/null 2>&1 & echo $!; }
 in_() { local pid=$1; shift; nsenter -t "$pid" -n "$@"; }
+. "$(dirname "$0")/balanced-address.sh"
 
 TRUNK=$(mkns); C300=$(mkns); C80=$(mkns); C110=$(mkns); C36=$(mkns); INET=$(mkns); MGMT=$(mkns); JD=$(mkns)
-trap 'kill $TRUNK $C300 $C80 $C110 $C36 $INET $MGMT $JD 2>/dev/null' EXIT
+trap 'kill $TRUNK $C300 $C80 $C110 $C36 $INET $MGMT $JD $BALANCED_PIDS 2>/dev/null' EXIT
 sleep 0.3
 ip link set lo up
 # --- LAN trunk: lan0 (R) <-> lanc0 (TRUNK = the untagged LAN client 192.168.6.50)
@@ -231,6 +232,9 @@ xfer $INET 198.51.100.10 $C300 "VLAN 300 -> WAN"
 xfer $C300 10.3.1.20 $TRUNK "LAN -> VLAN 300 (both on the trunk)"
 xfer $TRUNK 192.168.6.50 $C300 "VLAN 300 -> LAN"
 echo "  (a transfer that was not offloaded shows the forward chain every packet: thousands)"
+echo "== a load balancer address with two nodes on VLAN 300"
+balanced_start $C300 10.3.1.20 10.3.1.1 10.3.1.100 10.3.1.101 172.16.1.11
+n=$(balanced $TRUNK 172.16.1.11 idle); [ "$n" = 40 ] && ok "LAN -> the address: 40 of 40 idle connections stay open" || bad "LAN -> the address: only $n of 40 idle connections stay open"
 # the same LAN -> WAN transfer with the six flow-add rules removed, for comparison
 for h in $(nft -a list chain inet router forward | awk '/flow add @ft/ {print $NF}'); do nft delete rule inet router forward handle $h; done
 xfer $INET 198.51.100.10 $TRUNK "LAN -> WAN with the flow-add rules removed"
