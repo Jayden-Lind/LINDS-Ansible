@@ -637,9 +637,14 @@ rules).
 * **Software flowtable, main LAN, VLAN 52 and VLAN 53 <-> WAN.** The last
   forward rule hands established TCP/UDP flows between `lan0`, `lan0.52`,
   `lan0.53` and `wan0` to `flowtable ft`; later packets skip the ruleset. `conntrack -L |
-  grep -c OFFLOAD` shows how many. The flowtable lists only the real devices,
-  `wan0` and `lan0`. Tunnels are excluded (xfrm and WireGuard
-  cannot be software-offloaded). Capture pitfall: the flowtable's ingress
+  grep -c OFFLOAD` shows how many. Only a packet from the side that opened the
+  connection adds it. **CAUTION:** Do not remove `ct direction original` from the
+  `flow add` rules of a site. The kernel looks up the route of the other direction
+  without the ports, and takes the first next hop. The load balancer addresses of
+  the cluster have a next hop for each node. Without the condition, the router
+  sends some connections to the wrong node, and that node resets them. The
+  flowtable lists only the real devices, `wan0` and `lan0`. Tunnels are excluded
+  (xfrm and WireGuard cannot be software-offloaded). Capture pitfall: the flowtable's ingress
   hook on the parent `lan0` handles tagged frames itself, so an offloaded
   VLAN flow never appears in a `tcpdump -i lan0.52`; use `tcpdump -i lan0 -e
   vlan 52` instead. A capture on `lan0.52` during the 2026-09-06 UniFi
