@@ -459,13 +459,23 @@ rules).
   that it has. A new router, a change of the sources or the keys, and an
   upgrade run stop.
 
-  The `lldpd-obs.asc` key ends on 2027-01-05. Nothing stops on that day:
+  The `lldpd-obs.asc` key ends on 2029-03-08. Nothing stops on that day:
   the apt of Debian 13 (`sqv`) accepts a signature that was made before
   the end of the key. The router cannot read the repository after the next
-  release of lldpd, until the extended key is in the role. An extended key
-  can refuse an older signature. Test it on Debian 13 before you commit it,
-  with `Release` and `Release.gpg` from the repository:
-  `sqv --keyring <new key> Release.gpg Release`.
+  release of lldpd, until the extended key is in the role.
+
+  The build service publishes the extended key at
+  `https://api.opensuse.org/public/source/home:vbernat/_pubkey`. The
+  `Release.key` of the repository can be older: it changes only with a
+  release. Do not replace the file of the role with the extended key. That
+  key refuses each release from before the extension. Add it to the file:
+
+  1. Make sure that both files have the same fingerprint:
+     `gpg --show-keys --with-fingerprint <file>`.
+  2. Import both files into an empty folder (`gpg --homedir <folder>
+     --import <file>`), then export the key with `--armor --export`.
+  3. Test the result on Debian 13, with `Release` and `Release.gpg` from the
+     repository: `sqv --keyring <new key> Release.gpg Release`.
 
   `frr-stable` moves to the next major release when FRR makes one, and an
   upgrade run then installs it: read the FRR release notes before the run.
