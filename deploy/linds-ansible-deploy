@@ -62,6 +62,7 @@ ALERTMANAGER = ["--namespace", "monitoring", "alertmanager-monitoring-kube-prome
                 "--container", "alertmanager"]
 
 RUN_TIMEOUT = 2 * 3600  # seconds for one ansible-playbook run
+DOWNLOAD_WAITS = (10, 30, 60)  # seconds before each new try of a download
 LOG_DAYS = 30
 
 # Files that change no host. A merge that changes only these runs no playbook.
@@ -118,6 +119,11 @@ def is_commit(sha):
 
 class Stop(Exception):
     """The deploy of one entry, or of the whole commit, cannot go on."""
+
+
+class NoEnvironment(Stop):
+    """A download for the Ansible environment failed. That tells nothing about
+    the commit, so the next run tries the same commit again."""
 
 
 class NoTicket(Stop):
@@ -219,6 +225,22 @@ def read_entries(tree):
 
 # --- the Ansible environment --------------------------------------------------
 
+def download(*cmd, **kw):
+    """Runs a command that downloads, and tries again if it fails: the server
+    of the collections closes some connections. A new try keeps the packages
+    and the collections that the earlier one installed."""
+    for wait in DOWNLOAD_WAITS:
+        try:
+            return sh(*cmd, **kw)
+        except Stop as e:
+            log(f"{e}. Trying again in {wait} seconds.")
+            time.sleep(wait)
+    try:
+        return sh(*cmd, **kw)
+    except Stop as e:
+        raise NoEnvironment(f"{e}. The next run tries again.") from e
+
+
 def ensure_env(tree):
     """The Python environment and the collections that the requirements
     files of TREE pin. Makes it if it does not exist."""
@@ -234,10 +256,10 @@ def ensure_env(tree):
     galaxy = {**os.environ, "ANSIBLE_COLLECTIONS_PATH": str(env / "collections"),
               "ANSIBLE_ROLES_PATH": str(env / "roles")}
     sh("/usr/bin/python3", "-m", "venv", env / "venv")
-    sh(env / "venv/bin/pip", "install", "--quiet", "--disable-pip-version-check", "-r", reqs[0])
-    sh(env / "venv/bin/ansible-galaxy", "collection", "install", "-r", reqs[1], "-p", env / "collections",
-       env=galaxy)
-    sh(env / "venv/bin/ansible-galaxy", "role", "install", "-r", reqs[1], "-p", env / "roles", env=galaxy)
+    download(env / "venv/bin/pip", "install", "--quiet", "--disable-pip-version-check", "-r", reqs[0])
+    download(env / "venv/bin/ansible-galaxy", "collection", "install", "-r", reqs[1], "-p", env / "collections",
+             env=galaxy)
+    download(env / "venv/bin/ansible-galaxy", "role", "install", "-r", reqs[1], "-p", env / "roles", env=galaxy)
     (env / "ready").touch()
     # Keep the three newest environments: a dry run of a branch can need another one.
     for old in sorted((STATE / "env").iterdir(), key=lambda p: p.stat().st_mtime)[:-3]:
@@ -906,9 +928,9 @@ def main():
     try:
         deploy(sha, args)
     except Exception as e:
-        # A problem with the commit as a whole, for example the environment,
-        # or a fault in this script. It is not tried again until the next
-        # commit or --retry.
+        # A problem with the commit as a whole, or a fault in this script. It
+        # is not tried again until the next commit or --retry. A download that
+        # failed is different: without seen.json, the next run tries again.
         if not isinstance(e, Stop):
             traceback.print_exc()
             e = f"{type(e).__name__}: {e}"
@@ -919,7 +941,8 @@ def main():
             failed["ansible"] = {"sha": sha, "why": f"{short(sha)}: {e}", "alerted": time.time()}
             alert("ansible", failed["ansible"]["why"])
             write_json("failed.json", failed)
-            write_json("seen.json", {"sha": sha})
+            if not isinstance(e, NoEnvironment):
+                write_json("seen.json", {"sha": sha})
         return 1
     if not args.dry_run:
         failed = read_json("failed.json")
