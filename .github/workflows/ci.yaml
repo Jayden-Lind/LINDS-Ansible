@@ -69,8 +69,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Unit tests of the scripts that go to the hosts
+      - name: Unit tests of the deploy and of the scripts that go to the hosts
         run: |
+          python3 -m unittest discover -s deploy/tests
           python3 -m unittest discover -s roles/router/tests
           python3 -m unittest discover -s roles/linux_audit/tests
           python3 -m unittest discover -s roles/storage_health/tests
