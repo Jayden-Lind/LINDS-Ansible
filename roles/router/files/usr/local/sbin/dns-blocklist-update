@@ -44,7 +44,11 @@ while read -r name minimum url; do
     fi
     [ "${1:-}" = --init ] && continue
     tmp=$(mktemp "$SRC/.$name.XXXXXX")
-    if curl -sfL --max-time 180 --retry 2 -A dns-blocklist-update -o "$tmp" "$url"; then
+    # Six tries, one minute apart. Without --retry-all-errors curl does not
+    # try again after an answer such as 403 or 404. -S writes the error of each
+    # failed try to the journal.
+    if curl -sSfL --max-time 180 --retry 5 --retry-delay 60 --retry-all-errors \
+        -A dns-blocklist-update -o "$tmp" "$url"; then
         count=$(grep -c 'CNAME' "$tmp")
         if [ "$count" -ge "$minimum" ]; then
             if cmp -s "$tmp" "$SRC/$name.rpz"; then
